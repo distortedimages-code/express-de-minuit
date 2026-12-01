@@ -705,6 +705,8 @@
             api.npc('fleming', n === 0 ? '« Le professeur Smith ? Il nous a aidés, en dix-neuf, contre de faux médiums. Un homme sérieux. Je n’ai rien d’autre à son nom, {m}, et j’aimerais que ça dure. »' : '« Je vous l’ai dit : rien à son nom. »');
             return;
           }
+          // après l'incendie : s'il n'en sait rien, c'est Fleming qui le lui apprend
+          if (!api.sait('INCENDIE')) { api.npc('fleming', 'Il lève enfin les yeux. « Vous n’êtes pas au courant ? Sa maison de St John’s Wood a brûlé samedi soir. On ne l’a pas retrouvé, ni son domestique. Ce n’est pas mon affaire : voyez le sergent Rigby, aux incendies, deuxième étage. »'); api.apprendre('INCENDIE'); return; }
           api.npc('fleming', '« L’incendie de St John’s Wood ? Pas mon affaire. Voyez le sergent Rigby, aux incendies, deuxième étage. »');
         }, { chip: 'Le professeur Smith' }),
         T('aide', ['PERSUADER', 'BARATIN', 'ARGENT'], ['« Vous voulez m’aider ? Alors apportez-moi un fait. Pas une impression, pas une rumeur : un fait. »'])
@@ -1675,7 +1677,7 @@
     BEDDOWS: { label: 'La mort de Beddows', mots: /beddows (est )?mort|cadavre de beddows|corps de beddows|ecorche du british/ },
     ADRESSE: { label: 'La boutique de Brophy Lane', par: ['LETTRE'], quand: function (api) { return !!api.flag('known:islington'); }, mots: /brophy/ },
     AGE: { label: 'Le vrai âge de Makryat', mots: /trente neuf ans|vieillard de trente/ },
-    STOKE: { label: 'La pension de Stoke Newington', par: ['TRAIN', 'STANLEY'], quand: function (api) { return !!api.flag('known:stoke'); }, mots: /stoke newington/, sourds: ['stoke', 'newington'] },
+    STOKE: { label: 'La pension de Stoke Newington', par: ['TRAIN', 'STANLEY'], quand: function (api) { return !!api.flag('known:stoke'); }, mots: /stoke newington/, sourds: ['stoke', 'newington', 'atkins'] },
     VOLATILISE: { label: 'Un homme volatilisé (les journaux)', par: ['STANLEY'], mots: /volatilise|parti en fumee|part en fumee/ },
     STANLEY: { label: 'La disparition d’Henry Stanley', par: ['TRAIN'], mots: /henry stanley/, sourds: ['stanley'] },
     ALEXIS: { label: 'Les Alexis', par: ['TRAIN', 'MAQUETTE', 'VOIX'], mots: /randolph/, sourds: ['randolph', 'alexis'] },

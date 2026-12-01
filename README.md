@@ -255,6 +255,20 @@ Trois protections générales, dans le moteur, évitent d'avoir à corriger les 
 - **La question en suspens.** Un personnage qui vient de parler doit pouvoir entendre « oui », « non », « peut-être » ou « d'accord » : plus jamais « je n'ai pas saisi ». Le moteur retient, à chaque réplique, si c'était une question, de quelle sorte, et d'où elle venait. Une amorce du fil de l'intrigue (« Vous avez vu, n'est-ce pas ? ») : la réponse ouvre le sujet que le personnage voulait aborder. Une offre écrite (« cinquante francs la journée ») : le sujet dit quoi faire d'un oui ou d'un non (`oui:` et `non:` sur le sujet). Une réplique écrite : « oui » fait venir la suite du même sujet. Une question ouverte (« Que puis-je pour vous ? ») : « oui » n'y répond pas, on vous demande « Mais encore ? ». Une simple affirmation : on acquiesce ou l'on doute, et le personnage prend acte dans son ton. Sans rien de tout cela, il s'étonne (« À quoi répondez-vous ? »). Une question restée sans réponse s'éteint au tour suivant. Vérification : `node jeu/tools/test_bref.js` (le cas de Smith et de ses photographies, puis oui, non, peut-être et d'accord devant chaque personnage des trois chapitres).
 - **Assez de mots compris.** Une longue phrase (quatre vrais mots ou plus) ne déclenche pas un geste sur un seul mot reconnu : le Gardien dit qu'il n'est pas sûr et propose des choix.
 
+## Les répliques : parler aux personnages par choix écrits d'avance (prototype)
+
+Avec un personnage qui a ses répliques (`npc.dialogue`), on ne tape plus rien : on choisit ce que dit son investigateur parmi des répliques écrites, chacune avec son étiquette, au-dessus de la barre d'actions :
+
+- **Question** : une réplique simple, qui reprend souvent la réponse d'un sujet déjà écrit (`sujet`), avec ses effets ;
+- **Compétence** : un jet de dés, avec sa chance affichée (« Psychologie · 60 % », « Charme · 30 % · dé bonus ») ;
+- **Métier** : une réplique propre à la profession de l'investigateur (« Médecin », « Journaliste », « Antiquaire »…), parfois avec un jet (« Médecin · Crédit · 60 % ») ;
+- **Conflit**, **Charme**, **Ruse**, **Geste** : bousculer, séduire, mentir, montrer un objet. Le conflit refroidit le personnage (dé de malus sur les jets sociaux suivants), le charme le réchauffe (dé bonus) ;
+- **Partir**.
+
+Un jet réussi ouvre des répliques cachées (une confidence, une piste). Un jet raté en ferme et en propose d'autres, qui suivent l'échec : le réceptionniste du Chelsea Arms refuse de bavarder, mais une demi-couronne sur le comptoir peut encore le décider. Rien n'est perdu pour toujours : ce qu'un échec a fermé peut se rouvrir plus tard (`rouvre`), et un personnage vexé (`boude`) refuse de vous recevoir quelques heures, pas davantage. Les répliques obéissent au registre des savoirs : rien n'apparaît dont on n'a pas eu vent.
+
+Le format est décrit en tête du bloc « les répliques » de `engine.js` ; le prototype est dans `dialogues_londres.js` (Smith et Beddows au banquet, l'inspecteur Fleming, le réceptionniste du Chelsea Arms). Avec les autres personnages, la conversation fonctionne encore à l'ancienne, en attendant leur conversion. `node jeu/tools/test_dialogues.js` parcourt chaque dialogue des centaines de fois : chaque réplique doit pouvoir être proposée, chaque jet réussi et raté, aucune réplique cachée ne doit apparaître avant d'être ouverte.
+
 ## Le registre des savoirs : ne jamais aborder ce dont on n'a pas eu vent
 
 Le moteur ne devine plus, à partir des mots entendus, ce que le personnage sait : il le lit dans un registre. Chaque chapitre déclare ses savoirs (`savoirs`, dans `londres.js`, `paris.js`, `lausanne.js`, `scene.js`) :

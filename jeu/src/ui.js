@@ -451,6 +451,11 @@
       if (!s.ended && art.scene !== want) art.set(want);
     }
     sound.set(s.loc, st);
+    // en conversation avec un personnage qui a ses répliques : pas de texte libre, des choix
+    var dlg = !!(game.enDialogue && game.enDialogue()) && !s.ended;
+    $('form').hidden = dlg;
+    $('repliques').hidden = !dlg || !!s.pending || !!s.pendingPush;
+    if (dlg && !s.pending && !s.pendingPush) repliquesUI();
     var input = $('cmd');
     input.placeholder = s.ended ? 'Fin du chapitre' : s.pending ? 'Lancez les dés…' : s.talk ? 'Que dites-vous ?' : 'Que faites-vous ?';
     input.disabled = !!s.ended;
@@ -460,6 +465,16 @@
     $('goDire').className = (enDire ? 'act' : 'ghost') + ' dire'; $('go').className = enDire ? 'ghost' : 'act';
     input.setAttribute('enterkeyhint', 'send');
     actions();
+  }
+  function repliquesUI() {
+    var box = $('repliques'); box.innerHTML = '';
+    game.repliques().forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'rep ton-' + r.ton;
+      b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit">' + esc(r.label) + '</span>';
+      b.addEventListener('click', function () { act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
+      box.appendChild(b);
+    });
+    box.scrollTop = 0;
   }
   function actions() {
     var s = game.state, bar = $('actions');
@@ -477,6 +492,7 @@
     }
     // les suggestions : visibles par défaut (on peut les replier), sauf en mode « sans suggestions »
     var mode = modeIdees();
+    if (s.talk && game.enDialogue && game.enDialogue()) return; // les répliques sont au-dessus
     if (s.talk) {
       if (mode === 'aucune') { var h0 = document.createElement('span'); h0.className = 'label'; h0.textContent = '« Dire » : vos paroles · « Agir » : vos gestes'; bar.appendChild(h0); return; }
       var tb = btn(ideasOpen ? 'Sujets ▾' : 'Sujets ▸', '', function () { ideasOpen = !ideasOpen; actions(); });

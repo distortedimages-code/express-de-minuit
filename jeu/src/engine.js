@@ -908,6 +908,7 @@
       lastTopic: function (npcId) { return npcState(npcId).last; },
       end: function () { s.ended = true; log({ t: 'end' }); },
       _jetResolve: function (kind, sk, r) { return jetResolve(kind, sk, r); },
+      _repResolve: function (r) { return repResolve(r); },
       exec: function (actionId) { var a = findAction(actionId); if (a) exec(a, parse(lex, a.label || '', scene.phrases)); }
     };
 
@@ -2705,8 +2706,104 @@
     // le Gardien reformule le choix du joueur (mj.js), plutôt que d'afficher le mot-clé
     function mjModule() { if (!(G.RPG && G.RPG.MJ) && typeof require === 'function') { try { require('./mj.js'); } catch (e) {} } return G.RPG && G.RPG.MJ; }
     function mjPick(k, arr) { return fresh(k, arr); }
+    // ----- les répliques : la conversation par choix écrits d'avance -----
+    // Un personnage qui a un dialogue (npc.dialogue) ne lit plus ce qu'on tape : on lui parle en choisissant une réplique.
+    // Chacune a son étiquette : une question, une compétence (jet de dés, avec sa chance), un métier, un conflit, un charme.
+    // Une réplique : { id, dit: '« … »', ton, comp, diff, metier: ['medecin'], sait, cond, apres: ['id', 'id:ok', 'id:ko'],
+    //   sauf: [...], cache (n'apparaît qu'ouverte par une autre), toujours (se redit), rouvre: fn (rouvre ce qu'un échec a fermé),
+    //   r (sa réponse) ou sujet (la réponse d'un sujet écrit, avec ses effets), ok / ko (après un jet : { r, sujet, ouvre,
+    //   ferme, humeur, apprend, recit, fait, fin, boude }), humeur, apprend, fait, fin }.
+    // Un jet réussi ouvre des répliques, un jet raté en ferme et en propose d'autres, qui suivent l'échec.
+    var METIER_NOM = { antiquaire: 'Antiquaire', archeologue: 'Archéologue', avocat: 'Avocat', detective: 'Détective', dilettante: 'Dilettante', ecrivain: 'Écrivain', journaliste: 'Journaliste', medecin: 'Médecin', parapsychologue: 'Parapsychologue', professeur: 'Professeur' };
+    var TON_NOM = { question: 'Question', conflit: 'Conflit', charme: 'Charme', ruse: 'Ruse', geste: 'Geste', silence: 'Silence', partir: 'Partir' };
+    function repEtat(id) { var st = npcState(id); return st.rep || (st.rep = { dit: {}, issue: {}, ferme: {}, ouvert: {} }); }
+    function enDialogue() { var n = s.talk && scene.npcs[s.talk]; return !!(n && n.dialogue); }
+    function val(v) { try { return typeof v === 'function' ? v(api) : v; } catch (e) { return null; } }
+    function repVue(R, k) { var m = /^(.+):(ok|ko)$/.exec(k); return m ? R.issue[m[1]] === m[2] : !!R.dit[k]; }
+    function repDispo(npc, x, R) {
+      if (R.dit[x.id] && !x.toujours) return false;
+      if (R.ferme[x.id]) { if (x.rouvre && val(x.rouvre)) delete R.ferme[x.id]; else return false; }
+      if (x.cache && !R.ouvert[x.id]) return false;
+      if (x.apres && ![].concat(x.apres).every(function (k) { return repVue(R, k); })) return false;
+      if (x.sauf && [].concat(x.sauf).some(function (k) { return repVue(R, k); })) return false;
+      if (x.cond && !val(x.cond)) return false;
+      if (!exigences(x)) return false;
+      if (x.metier && [].concat(x.metier).indexOf(s.pc.profession) < 0) return false;
+      if (x.comp && skillValue(x.comp) < (x.min || 15)) return false;
+      return true;
+    }
+    function repAdieu(npc) { return { id: '_partir', ton: 'partir', dit: npc.adieu || '« Je ne vous retiens pas davantage. »' }; }
+    function repListe(npc) {
+      var R = repEtat(npc.id), l = (npc.dialogue || []).filter(function (x) { return repDispo(npc, x, R); });
+      if (!l.some(function (x) { return x.ton === 'partir'; })) l.push(repAdieu(npc));
+      return l;
+    }
+    function repChance(x) {
+      var v = skillValue(x.comp), d = x.diff === 'difficile' ? Math.floor(v / 2) : x.diff === 'extreme' ? Math.floor(v / 5) : v;
+      return Math.max(1, Math.min(99, d));
+    }
+    function repliques() {
+      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return [];
+      var hum = s.flags['humeur:' + npc.id] || 0;
+      return repListe(npc).map(function (x) {
+        var tag = [];
+        if (x.metier) tag.push(METIER_NOM[s.pc.profession] || 'Métier');
+        if (x.comp && (x.ton === 'conflit' || x.ton === 'ruse')) tag.push(TON_NOM[x.ton]);
+        if (x.comp) tag.push(x.comp + ' · ' + repChance(x) + ' %' + (SOCIAL[x.comp] && hum > 0 ? ' · dé bonus' : SOCIAL[x.comp] && hum < 0 ? ' · dé malus' : ''));
+        else if (!x.metier && TON_NOM[x.ton]) tag.push(TON_NOM[x.ton]);
+        else if (!x.metier) tag.push('Question');
+        return { label: tokens(String(val(x.dit) || '')), replique: x.id, tag: tag.join(' · '), ton: x.comp ? (x.ton === 'conflit' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || 'question')) };
+      });
+    }
+    function repHumeur(id, d) { var k = 'humeur:' + id, v = (s.flags[k] || 0) + d; s.flags[k] = Math.max(-2, Math.min(2, v)); }
+    function repSuite(npc, o, R) {
+      if (!o) return;
+      if (typeof o === 'string' || typeof o === 'function') o = { r: o };
+      talkMode = 'raw';
+      try {
+        if (o.sujet) { talkMode = null; runTopic(npc, o.sujet, parse(lex, '', scene.phrases)); talkMode = 'raw'; }
+        else if (o.r) { var t = val(o.r); if (t) api.npc(npc.id, t); }
+        if (o.recit) { var nar = val(o.recit); if (nar) api.say(nar); } // un temps de récit (pas « dit » : c'est la réplique du joueur)
+        (o.ouvre || []).forEach(function (k) { R.ouvert[k] = 1; delete R.ferme[k]; });
+        (o.ferme || []).forEach(function (k) { R.ferme[k] = 1; });
+        if (o.humeur) repHumeur(npc.id, o.humeur);
+        if (o.apprend) apprendre(val(o.apprend));
+        if (o.fait) o.fait(api);
+        // il vous en veut : il ne vous recevra plus avant un moment (on peut toujours revenir plus tard)
+        if (o.boude) { var stb = npcState(npc.id); stb.closedUntil = Math.max(stb.closedUntil || -1, s.min + o.boude); }
+      } finally { talkMode = null; }
+      if (o.fin && s.talk === npc.id) api.endTalk(o.fin === 'muet' ? false : undefined);
+    }
+    function repDire(id) {
+      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return false;
+      var l = repListe(npc), x = l.filter(function (r) { return r.id === id; })[0];
+      if (!x) return false;
+      var R = repEtat(npc.id);
+      // une réplique entre guillemets se dit (l'interface remet les guillemets) ; un geste entre parenthèses se fait
+      var dx = tokens(String(val(x.dit) || '')).trim(), parle = /^«[^«»]*»$/.test(dx);
+      log({ t: 'player', x: parle ? dx.replace(/^«\s*/, '').replace(/\s*»$/, '') : dx.replace(/^\((.*)\)$/, '$1'), said: parle }); s.turn++; s.tick = scene.talkTick || 1;
+      if (id === '_partir') { api.endTalk(); afterTurn(); finish(); return true; }
+      R.dit[id] = (R.dit[id] || 0) + 1;
+      if (x.humeur) repHumeur(npc.id, x.humeur);
+      if (x.comp) {
+        var cid = 'rep:' + npc.id + ':' + id;
+        if (!scene.checks[cid]) scene.checks[cid] = { skill: x.comp, why: x.pourquoi || '', resolve: function (api2, r) { ((api2 && api2._repResolve) || repResolve)(r); } };
+        s.repJet = { npc: npc.id, id: id };
+        api.check(cid, { diff: x.diff || 'normal' });
+      } else repSuite(npc, x, R);
+      afterTurn(); finish(); return true;
+    }
+    function repResolve(r) {
+      var j = s.repJet; s.repJet = null; if (!j) return;
+      var npc = scene.npcs[j.npc], x = npc && (npc.dialogue || []).filter(function (d) { return d.id === j.id; })[0];
+      if (!x) return;
+      var R = repEtat(npc.id);
+      R.issue[x.id] = r.success ? 'ok' : 'ko';
+      repSuite(npc, r.success ? (r.level >= 4 && x.extreme ? x.extreme : x.ok) : (r.level === 0 && x.fumble ? x.fumble : x.ko), R);
+    }
     function choose(chip) {
       if (s.ended) return;
+      if (chip.replique) { repDire(chip.replique); return; }
       paroleJoueur = null;
       var MJ = mjModule();
       if (chip.reflechir) {
@@ -2827,6 +2924,8 @@
       ideas: ideas,
       pistes: pistes,
       suggestionsParole: function (n, mode) { return s.talk ? suggestionsParole(n, mode) : []; },
+      repliques: function () { return repliques(); },
+      enDialogue: function () { return enDialogue(); },
       reflexionPossible: function () { return !s.talk && !s.pending && !(s.flags.jidee !== undefined && s.min - s.flags.jidee < 180); },
       clock: function () { return fmtTime(s.min); },
       where: function () { return scene.where ? scene.where(s.min, s) : ''; },

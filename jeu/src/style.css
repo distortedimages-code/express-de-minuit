@@ -528,3 +528,17 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .clues .c::after { content: ''; display: block; clear: both; }
 #sheetBody .inv > div { display: flex; align-items: center; gap: 10px; min-height: 22px; margin: 2px 0; }
 #sheetBody .inv .vign { float: none; width: 44px; height: 44px; margin: 2px 0; flex: none; }
+
+/* les répliques : en conversation, on choisit ce que dit son personnage (au-dessus de la barre d'actions) */
+.repliques { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; padding: 2px 4px; }
+.repliques[hidden] { display: none; }
+.rep { text-align: left; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 0; padding: 8px 12px; font-family: var(--body); font-size: 15px; line-height: 1.35; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, background .15s; }
+.rep:hover, .rep:focus-visible { border-color: var(--text); background: var(--surface2); }
+.rep-tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ton-jet .rep-tag { color: var(--red-hi); }
+.ton-metier { border-color: var(--muted); }
+.ton-metier .rep-tag { color: var(--text); }
+.ton-conflit { border-color: var(--deep); }
+.ton-conflit .rep-tag { color: var(--red); }
+.ton-partir { color: var(--muted); border-style: dashed; }
+.line[hidden] { display: none; }

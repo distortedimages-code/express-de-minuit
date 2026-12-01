@@ -33,7 +33,8 @@ function surveiller(g, etiquette) {
     vu = s.seq;
     // ce qui est proposé à l'écran en ce moment
     try {
-      if (s.talk) (g.suggestionsParole(6, 'normal') || []).forEach(c => lus.push({ x: c.label, t: 'suggestion' }));
+      if (s.talk && g.enDialogue && g.enDialogue()) (g.repliques() || []).forEach(c => lus.push({ x: c.label, t: 'réplique' }));
+      else if (s.talk) (g.suggestionsParole(6, 'normal') || []).forEach(c => lus.push({ x: c.label, t: 'suggestion' }));
       else if (!s.ended) (g.ideas(4) || []).forEach(c => { lus.push({ x: c.label, t: 'idée' }); if (c.pourquoi) lus.push({ x: c.pourquoi, t: 'raison' }); });
     } catch (e) { /* une partie finie */ }
     ids.forEach(id => { if (A.sait(id)) APPRIS[s.chapter + ':' + id] = (APPRIS[s.chapter + ':' + id] || 0) + 1; });

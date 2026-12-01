@@ -8,7 +8,7 @@
 'use strict';
 global.window = global; global.RPG_ABSENTS = []; global.RPG_PROCES = []; global.RPG_SUJETS = [];
 // les mêmes pièces, dans le même ordre que le jeu (build.py)
-for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
+for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
 const C = require('./censeur_lib.js'), fs0 = require('fs');
 const args = process.argv.slice(2), seul = args.find(a => !a.startsWith('--') && !/^\d+$/.test(a));
 const NB = +(args[args.indexOf('--parties') + 1] || 0) || 40, souple = args.includes('--souple');
@@ -56,7 +56,7 @@ function jouer(nom, i) {
         continue;
       }
       if (r < 0.62) {
-        const l = s.talk ? g.suggestionsParole(5, 'normal') : g.ideas(4);
+        const l = s.talk ? (g.enDialogue() ? g.repliques().map(r => ({ label: r.label, replique: r.replique })) : g.suggestionsParole(5, 'normal')) : g.ideas(4);
         const c = l && l.length ? l[Math.floor(rng() * l.length)] : null;
         if (c) {
           if (c.cult) g.choose({ label: c.label, say: c.say, cult: c.cult });
@@ -150,7 +150,7 @@ function depuis(nom, i) {
     try {
       if (s.pending) { g.roll(); continue; }
       if (s.pendingPush) { g.declinePush(); continue; }
-      const l = s.talk ? g.suggestionsParole(5, 'normal') : g.ideas(4), c = l && l.length && rng() < 0.75 ? l[Math.floor(rng() * l.length)] : null;
+      const l = s.talk ? (g.enDialogue() ? g.repliques().map(r => ({ label: r.label, replique: r.replique })) : g.suggestionsParole(5, 'normal')) : g.ideas(4), c = l && l.length && rng() < 0.75 ? l[Math.floor(rng() * l.length)] : null;
       if (c) { if (c.cult) g.choose({ label: c.label, say: c.say, cult: c.cult }); else if (c.say) g.step(c.say, 'dire'); else if (c.mal) g.choose({ label: c.label, mal: c.mal }); else g.choose(c); continue; }
       if (s.talk && rng() < 0.3) { g.api.endTalk(false); continue; }
       const n = 1 + Math.floor(rng() * 3), cmd = Array.from({ length: n }, () => D.mots[Math.floor(rng() * D.mots.length)]).join(' ');
