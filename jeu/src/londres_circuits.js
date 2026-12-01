@@ -312,7 +312,7 @@
     { d: 4, has: 'STANLEY', apprend: ['VOLATILISE', 'STOKE'], x: '« Volatilisé à Stoke Newington ! Un homme part en fumée ! Demandez le Scoop ! »', cond: function (api) { return api.has('BILLET'); } }
   ];
   var CONSEILS = [
-    { k: 'smith', cond: function (api) { return day(api.s.min) >= 1 && !brule(api) && !api.flag('stjohnVu'); }, x: 'Depuis le banquet, pas un mot de Smith. Lui qui écrit d’ordinaire trois lettres par jour. Sa maison de St John’s Wood n’est qu’à une demi-heure.' },
+    { k: 'smith', lieu: 'stjohn', cond: function (api) { return H.sansNouvelles(api) && !brule(api); }, x: 'Depuis le banquet d’hier soir, pas un mot de Smith. Il avait pourtant promis de vous écrire, lui qui envoie d’ordinaire trois lettres par jour. Sa maison de St John’s Wood n’est qu’à une demi-heure de taxi.' },
     { k: 'ruines', cond: function (api) { return brule(api) && api.s.min < FEU + 1.4 * D && !api.has('INCENDIE'); }, x: 'Il y a eu un grand feu, cette nuit, quelque part au nord : on en parlait au petit déjeuner. Vous pensez à Smith, sans savoir pourquoi.' },
     { k: 'billet', cond: function (api) { return api.has('BILLET') && !api.flag('cheapsideVu'); }, x: 'La carte de Smith vous brûle la poche. « Il me reste peu de temps. »' },
     { k: 'adresse', cond: function (api) { return api.has('MEURTRES') && !api.has('ADRESSE'); }, x: 'Un antiquaire, ça a une boutique, et une boutique, ça a une adresse : l’annuaire de l’hôtel, la police, ou l’ambassade de Turquie la connaissent sûrement.' },
@@ -321,6 +321,7 @@
     { k: 'alexis', cond: function (api) { return api.has('MAQUETTE') && !api.has('ALEXIS'); }, x: 'L’express de Liverpool de 1897, ce nom d’Alexis : ce genre d’histoire dort dans les vieux journaux. Le British Museum, ou la morgue d’un quotidien de Fleet Street.' },
     { k: 'quete', cond: function (api) { return api.has('QUETE') && !api.item(H.BILLETS) && day(api.s.min) >= 6; }, x: 'Smith vous a confié une tâche, et l’argent pour l’accomplir. Chaque jour à Londres est un jour de plus pour ceux qui cherchent la statue.' }
   ];
+  // une idée qui désigne un lieu (lieu: 'stjohn') ne vient que si ce lieu figure aussi parmi les destinations, avec sa raison
   L._conseils = CONSEILS;
   L.everyTurn = function (api, fired) {
     if (api.s.talk) return false;
@@ -349,7 +350,7 @@
       if (api.s.min - last < 180) return false;
       for (var j = 0; j < CONSEILS.length; j++) {
         var k = CONSEILS[j];
-        if (!api.flag('conseil:' + k.k) && k.cond(api)) { api.flag('conseil:' + k.k, true); api.flag('conseilAt', api.s.min); api.event(k.x); return true; }
+        if (!api.flag('conseil:' + k.k) && k.cond(api) && (!k.lieu || H.pourquoi(api, k.lieu))) { api.flag('conseil:' + k.k, true); api.flag('conseilAt', api.s.min); api.event(k.x); return true; }
       }
     }
     return false;

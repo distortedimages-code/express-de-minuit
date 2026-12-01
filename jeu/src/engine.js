@@ -1373,7 +1373,7 @@
       var neuf = function (l) { return l.filter(function (a) { return !s.done[a.id]; }); };
       ['fausse', 'risque', 'folie'].forEach(function (k) { F[k] = melanger(neuf(F[k]), r); });
       var out = [], pris = {};
-      function prend(a, lab) { if (!a || pris[a.id] || out.length >= n) return; pris[a.id] = 1; var q = typeof a.pourquoi === 'function' ? a.pourquoi(api) : a.pourquoi; out.push(q ? { label: lab || etiquette(a), action: a.id, pourquoi: q } : { label: lab || etiquette(a), action: a.id }); }
+      function prend(a, lab) { if (!a || pris[a.id] || out.length >= n || (a.utile && !a.utile(api))) return; pris[a.id] = 1; var q = typeof a.pourquoi === 'function' ? a.pourquoi(api) : a.pourquoi; out.push(q ? { label: lab || etiquette(a), action: a.id, pourquoi: q } : { label: lab || etiquette(a), action: a.id }); }
       // les bonnes idées : les pistes, dans l'ordre du scénario, puis les gens qu'on n'a pas encore entendus
       var parler = F.base.filter(function (a) { return a.talkTo; }), regard = F.base.filter(function (a) { return !a.talkTo; });
       var bons = neuf(F.piste).concat(neuf(parler));
@@ -1388,7 +1388,8 @@
       if (eca) pris[eca.id] = 1;
       var etat = sanState(), k = nbPistes(r, mode) - (eca ? 1 : 0);
       // quand le lieu n'a plus rien à dire, l'idée la plus juste est d'aller ailleurs
-      var partir = availableActions().filter(function (a) { return /_lieux$/.test(a.id); })[0];
+      // (pas s'il n'y a nulle part où aller : l'action le dit elle-même, utile: fn)
+      var partir = availableActions().filter(function (a) { return /_lieux$/.test(a.id) && (!a.utile || a.utile(api)); })[0];
       if (partir && !neuf(F.piste).length) { prend(partir, 'Aller ailleurs'); k--; }
       bons.slice(0, Math.max(0, k)).forEach(function (a) { prend(a); });
       prend(neuf(regard)[0]);

@@ -19,7 +19,7 @@
     L.jets = {
       social: SOCIAL,
       idee: function (api) {
-        var c = (L._conseils || []).filter(function (k) { try { return k.cond(api); } catch (e) { return false; } })[0];
+        var c = (L._conseils || []).filter(function (k) { try { return k.cond(api) && (!k.lieu || !L._h || !L._h.pourquoi || L._h.pourquoi(api, k.lieu)); } catch (e) { return false; } })[0];
         return c ? { x: c.x } : null;
       },
       lieux: {
