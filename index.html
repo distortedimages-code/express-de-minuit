@@ -2102,7 +2102,7 @@ body.dialogue .e-ask:last-child { display: none; }
       var neuf = function (l) { return l.filter(function (a) { return !s.done[a.id]; }); };
       ['fausse', 'risque', 'folie'].forEach(function (k) { F[k] = melanger(neuf(F[k]), r); });
       var out = [], pris = {};
-      function prend(a, lab) { if (!a || pris[a.id] || out.length >= n) return; pris[a.id] = 1; var q = typeof a.pourquoi === 'function' ? a.pourquoi(api) : a.pourquoi; out.push(q ? { label: lab || etiquette(a), action: a.id, pourquoi: q } : { label: lab || etiquette(a), action: a.id }); }
+      function prend(a, lab) { if (!a || pris[a.id] || out.length >= n || (a.utile && !a.utile(api))) return; pris[a.id] = 1; var q = typeof a.pourquoi === 'function' ? a.pourquoi(api) : a.pourquoi; out.push(q ? { label: lab || etiquette(a), action: a.id, pourquoi: q } : { label: lab || etiquette(a), action: a.id }); }
       // les bonnes idées : les pistes, dans l'ordre du scénario, puis les gens qu'on n'a pas encore entendus
       var parler = F.base.filter(function (a) { return a.talkTo; }), regard = F.base.filter(function (a) { return !a.talkTo; });
       var bons = neuf(F.piste).concat(neuf(parler));
@@ -2117,7 +2117,8 @@ body.dialogue .e-ask:last-child { display: none; }
       if (eca) pris[eca.id] = 1;
       var etat = sanState(), k = nbPistes(r, mode) - (eca ? 1 : 0);
       // quand le lieu n'a plus rien à dire, l'idée la plus juste est d'aller ailleurs
-      var partir = availableActions().filter(function (a) { return /_lieux$/.test(a.id); })[0];
+      // (pas s'il n'y a nulle part où aller : l'action le dit elle-même, utile: fn)
+      var partir = availableActions().filter(function (a) { return /_lieux$/.test(a.id) && (!a.utile || a.utile(api)); })[0];
       if (partir && !neuf(F.piste).length) { prend(partir, 'Aller ailleurs'); k--; }
       bons.slice(0, Math.max(0, k)).forEach(function (a) { prend(a); });
       prend(neuf(regard)[0]);
@@ -5493,6 +5494,9 @@ body.dialogue .e-ask:last-child { display: none; }
   function presse(min) { return Math.floor((min - 5 * 60) / D); }
   function hour(min) { return Math.floor((min % D) / 60); }
   function at(d, h, m) { return d * D + h * 60 + (m || 0); }
+  // Smith avait promis d'écrire : le lendemain du banquet, en milieu de journée, son silence commence à inquiéter
+  // (l'idée qui vous vient et la raison d'aller à St John's Wood disent la même chose, au même moment)
+  function sansNouvelles(api) { return api.s.min >= at(1, 14, 0) && !api.sait('INCENDIE') && !api.flag('stjohnVu'); }
 
   // ---------------------------------------------------------------- utilitaires de déplacement
   var PLACES = {
@@ -5538,7 +5542,8 @@ body.dialogue .e-ask:last-child { display: none; }
       [function (api) { return api.sait('VOLATILISE'); }, 'Le journal parle d’un homme parti en fumée, là-bas.']],
     camberwell: [[function () { return true; }, 'Arthur Butter y habite : il connaît le train et l’homme qui l’a acheté.']],
     victoria: [[function (api) { return api.has('QUETE'); }, 'Le train de Douvres, quand vous serez prêt à partir pour le continent.']],
-    stjohn: [[function (api) { return api.sait('INCENDIE'); }, 'Ce qui reste de la maison de Smith, après l’incendie.']],
+    stjohn: [[function (api) { return api.sait('INCENDIE'); }, 'Ce qui reste de la maison de Smith, après l’incendie.'],
+      [function (api) { return sansNouvelles(api); }, 'La maison de Smith, où vous avez dîné vingt fois. Pas un mot de lui depuis le banquet, alors qu’il avait promis de vous écrire.']],
     archives: [[function (api) { return api.has('TRAIN') || api.has('ALEXIS') || api.has('MAQUETTE'); }, 'Les vieux journaux, pour l’histoire du train et de ses propriétaires.'],
       [function (api) { return api.sait('VOLATILISE'); }, 'Les vieux journaux, pour l’homme parti en fumée.'],
       [function (api) { return api.sait('MEURTRES'); }, 'Les vieux journaux, pour le passé de Makryat.']],
@@ -7019,6 +7024,7 @@ body.dialogue .e-ask:last-child { display: none; }
       } },
     { id: 'g_lieux', label: 'Où aller ?', verbs: ['ALLER', 'EXAMINER', 'PRENDRE', 'COMMANDER'], nouns: ['DESTINATIONS', 'TAXI'], repeatable: true,
       cond: function (api) { return !/^wagon|^retour|^institut|^campagne/.test(api.s.loc); },
+      utile: function (api) { return destChips(api).length > 0; }, // pas de suggestion « Aller ailleurs » s'il n'y a nulle part où aller
       run: function (api) { var c = destChips(api); if (!c.length) { api.say('Rien ne vous appelle ailleurs pour l’instant. Vous pouvez toujours écrire « aller à… ».'); return; } api.say(c.length > 1 ? 'Plusieurs adresses vous appellent :' : 'Une adresse vous appelle :'); api.chips(c); } },
     { id: 'g_journal', label: 'Acheter un journal', verbs: ['PRENDRE', 'EXAMINER', 'COMMANDER', 'DONNER'], nouns: ['JOURNAL'], repeatable: true, cond: function (api) { return /^(islington|stoke|victoria|yard|chelsea|musee|camberwell)$/.test(api.s.loc); },
       run: function (api) {
@@ -7272,7 +7278,7 @@ body.dialogue .e-ask:last-child { display: none; }
 
     // des noms que l'investigateur n'a pas besoin d'avoir lus pour y penser (voir le garde-fou des noms, engine.js)
   L.nomsCommuns = { Enfer: 1, Harley: 1, Street: 1 };
-L._h = { depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: zone, known: known, learn: learn, destChips: destChips, taxi: taxi, npc: npc, T: T, day: day, hour: hour, at: at, D: D, lirePresse: lirePresse, presse: presse, billet: billet, reserver: reserver, dormir: dormir, goAct: goAct, CARTE: CARTE, BILLETS: BILLETS, MAQ: MAQ, VALISE: VALISE };
+L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: zone, known: known, learn: learn, destChips: destChips, taxi: taxi, npc: npc, T: T, day: day, hour: hour, at: at, D: D, lirePresse: lirePresse, presse: presse, billet: billet, reserver: reserver, dormir: dormir, goAct: goAct, CARTE: CARTE, BILLETS: BILLETS, MAQ: MAQ, VALISE: VALISE };
   G.CHAPTERS.londres = L;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -7590,7 +7596,7 @@ L._h = { depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: z
     { d: 4, has: 'STANLEY', apprend: ['VOLATILISE', 'STOKE'], x: '« Volatilisé à Stoke Newington ! Un homme part en fumée ! Demandez le Scoop ! »', cond: function (api) { return api.has('BILLET'); } }
   ];
   var CONSEILS = [
-    { k: 'smith', cond: function (api) { return day(api.s.min) >= 1 && !brule(api) && !api.flag('stjohnVu'); }, x: 'Depuis le banquet, pas un mot de Smith. Lui qui écrit d’ordinaire trois lettres par jour. Sa maison de St John’s Wood n’est qu’à une demi-heure.' },
+    { k: 'smith', lieu: 'stjohn', cond: function (api) { return H.sansNouvelles(api) && !brule(api); }, x: 'Depuis le banquet d’hier soir, pas un mot de Smith. Il avait pourtant promis de vous écrire, lui qui envoie d’ordinaire trois lettres par jour. Sa maison de St John’s Wood n’est qu’à une demi-heure de taxi.' },
     { k: 'ruines', cond: function (api) { return brule(api) && api.s.min < FEU + 1.4 * D && !api.has('INCENDIE'); }, x: 'Il y a eu un grand feu, cette nuit, quelque part au nord : on en parlait au petit déjeuner. Vous pensez à Smith, sans savoir pourquoi.' },
     { k: 'billet', cond: function (api) { return api.has('BILLET') && !api.flag('cheapsideVu'); }, x: 'La carte de Smith vous brûle la poche. « Il me reste peu de temps. »' },
     { k: 'adresse', cond: function (api) { return api.has('MEURTRES') && !api.has('ADRESSE'); }, x: 'Un antiquaire, ça a une boutique, et une boutique, ça a une adresse : l’annuaire de l’hôtel, la police, ou l’ambassade de Turquie la connaissent sûrement.' },
@@ -7599,6 +7605,7 @@ L._h = { depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: z
     { k: 'alexis', cond: function (api) { return api.has('MAQUETTE') && !api.has('ALEXIS'); }, x: 'L’express de Liverpool de 1897, ce nom d’Alexis : ce genre d’histoire dort dans les vieux journaux. Le British Museum, ou la morgue d’un quotidien de Fleet Street.' },
     { k: 'quete', cond: function (api) { return api.has('QUETE') && !api.item(H.BILLETS) && day(api.s.min) >= 6; }, x: 'Smith vous a confié une tâche, et l’argent pour l’accomplir. Chaque jour à Londres est un jour de plus pour ceux qui cherchent la statue.' }
   ];
+  // une idée qui désigne un lieu (lieu: 'stjohn') ne vient que si ce lieu figure aussi parmi les destinations, avec sa raison
   L._conseils = CONSEILS;
   L.everyTurn = function (api, fired) {
     if (api.s.talk) return false;
@@ -7627,7 +7634,7 @@ L._h = { depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: z
       if (api.s.min - last < 180) return false;
       for (var j = 0; j < CONSEILS.length; j++) {
         var k = CONSEILS[j];
-        if (!api.flag('conseil:' + k.k) && k.cond(api)) { api.flag('conseil:' + k.k, true); api.flag('conseilAt', api.s.min); api.event(k.x); return true; }
+        if (!api.flag('conseil:' + k.k) && k.cond(api) && (!k.lieu || H.pourquoi(api, k.lieu))) { api.flag('conseil:' + k.k, true); api.flag('conseilAt', api.s.min); api.event(k.x); return true; }
       }
     }
     return false;
@@ -10411,7 +10418,7 @@ L._h = { depart: depart, PLACES: PLACES, pourquoi: pourquoi, ZONE: ZONE, zone: z
     L.jets = {
       social: SOCIAL,
       idee: function (api) {
-        var c = (L._conseils || []).filter(function (k) { try { return k.cond(api); } catch (e) { return false; } })[0];
+        var c = (L._conseils || []).filter(function (k) { try { return k.cond(api) && (!k.lieu || !L._h || !L._h.pourquoi || L._h.pourquoi(api, k.lieu)); } catch (e) { return false; } })[0];
         return c ? { x: c.x } : null;
       },
       lieux: {
