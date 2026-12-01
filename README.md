@@ -275,7 +275,18 @@ Un jet réussi ouvre des répliques ou un fil (une confidence, une piste). Un je
 
 Sur un téléphone, la conversation passe en mode compact : l'image devient un bandeau qui montre le visage de l'interlocuteur, les jauges tiennent sur une ligne, et le récit garde toujours au moins un bon tiers de l'écran (ce sont les répliques qui rétrécissent et défilent). Après un choix, le fil s'arrête sur votre réplique, pour lire la réponse depuis son début, et la poignée « Vos répliques » replie la liste pour relire la conversation en entier.
 
-Le format est décrit en tête du bloc « les répliques » de `engine.js` ; le prototype est dans `dialogues_londres.js` (Smith et Beddows au banquet, l'inspecteur Fleming, le réceptionniste du Chelsea Arms, Mr Pratt à l'hôtel). Avec les autres personnages, la conversation fonctionne encore à l'ancienne, en attendant leur conversion. `node jeu/tools/test_dialogues.js` parcourt chaque dialogue des milliers de fois : chaque réplique, fils compris, doit pouvoir être proposée, chaque jet réussi et raté, aucune réplique cachée ne doit apparaître avant d'être ouverte, et jamais deux fois la même dans la liste.
+**Tous les personnages parlent en répliques**, dans les quatre chapitres. Pour chacun, le moteur assemble :
+
+- les répliques écrites à la main (`dialogues_londres.js`, `dialogues_paris.js`, `dialogues_lausanne.js`, `dialogues_prologue.js`) : les fils, les voix, les métiers, les jets, et les sujets qui n'avaient pas de bouton ;
+- les sujets à bouton que ces répliques ne reprennent pas : ils deviennent des répliques d'eux-mêmes, avec les mêmes gardes que les anciens boutons (le registre, les mots entendus, les sujets épuisés). Une question se dit (« Du courrier ? »), un geste se fait (« Glisser un pourboire »), un nom s'aborde (« Parlons de Ravel ») ;
+- les suites d'un sujet (ce qu'il « met sur la table ») qui ont leur bouton : après la réponse, elles deviennent les répliques suivantes, avec leurs effets. Une réplique écrite peut aussi reprendre la réponse d'une suite sans la recopier (`table: 'ravel.porte'`) ;
+- un fil « Parlez-moi un peu de vous », tiré de la fiche du personnage (origine, famille, métier, guerre, croyances, peurs), ouvert par son propre sujet « lui » s'il en a un ;
+- « (Ne rien dire, et attendre.) » : le personnage vous pose une question de sa fiche, et vous répondez oui ou non ;
+- une voix de Psychologie, tirée de ce que la fiche dit de lui (`psy`), s'il n'en a pas d'autre.
+
+Une réplique qui reprend un sujet en garde les gardes (sa condition, le registre des savoirs) : elle n'apparaît que quand le sujet aurait pu être proposé. Et dernier rempart, d'où qu'elle vienne : une réplique ou une voix dont la phrase nomme un savoir qu'on n'a pas (ses mots, au registre) ne se propose pas ; une voix attend qu'on en sache assez. Ce qu'une réponse apprend (`apprend`) est su dès qu'elle est dite. Un sujet qui lance un jet affiche sa compétence et sa chance (`jet: 'persuasion_mustapha'`). La liste tient sur un téléphone : au-delà de huit répliques, les moins importantes passent derrière « (Parler d'autre chose…) » ; les sujets qui comptent (ceux qui avaient un bouton, les jets, le métier) viennent en premier.
+
+Le format est décrit en tête du bloc « les répliques » de `engine.js`. `node jeu/tools/test_dialogues_tous.js` rejoint chaque personnage de chaque chapitre là où on lui parle, à plusieurs heures et plusieurs jours, et choisit au hasard parmi ses répliques : aucun plantage, toujours une réplique, jamais deux fois la même, aucun libellé abîmé, et l'on peut toujours partir. `node jeu/tools/test_dialogues.js` parcourt les dialogues de Londres des milliers de fois : chaque réplique, fils compris, doit pouvoir être proposée, chaque jet réussi et raté, aucune réplique cachée ne doit apparaître avant d'être ouverte, et jamais deux fois la même dans la liste.
 
 ## Le registre des savoirs : ne jamais aborder ce dont on n'a pas eu vent
 

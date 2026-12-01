@@ -1032,7 +1032,7 @@
       nudges: [
         { at: 4, cond: function (api) { return !api.flag('presse1') && presse(api.s.min) >= 3; }, run: function (api) { api.event('Le garçon d’étage frappe. « Les journaux de {m}, sous la porte. Une sale histoire en première page, si je puis me permettre. »'); } },
         { at: 8, cond: function (api) { return api.has('QUETE') && !api.item(BILLETS); }, run: function (api) { api.event('Vous repensez à la voix brisée de Smith : « Allez vite. » La réception peut réserver vos billets chez Cook.'); } },
-        { at: 3, cond: function (api) { return api.has('QUETE') && !api.flag('carteMusee'); }, run: function (api) { api.event('Le simulacre, les rouleaux, Fenalik, Gremanci… La salle de lecture du British Museum n’est qu’à dix minutes à pied. S’il existe une trace écrite de tout cela, c’est là.'); } }
+        { at: 3, cond: function (api) { return api.has('QUETE') && api.sait('PISTES') && !api.flag('carteMusee'); }, run: function (api) { api.event('Le simulacre, les rouleaux, Fenalik, Gremanci… La salle de lecture du British Museum n’est qu’à dix minutes à pied. S’il existe une trace écrite de tout cela, c’est là.'); } }
       ],
       ambient: ['Le radiateur cogne trois fois, puis se tait.', 'Dans le couloir, une valise roule sur le tapis.', 'Une corne de brume, très loin, sur la Tamise.'],
       actions: [

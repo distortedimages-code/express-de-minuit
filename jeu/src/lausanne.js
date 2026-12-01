@@ -1590,7 +1590,7 @@
   // ---------------------------------------------------------------- le registre des savoirs (voir londres.js)
   var drap = function () { var f = [].slice.call(arguments); return function (api) { return f.some(function (k) { return !!api.flag(k); }); }; };
   P.savoirs = {
-    DUC: { label: 'Le duc des Esseintes', par: ['KULTEN'], quand: drap('ducVu', 'ducVenu', 'ducEntre', 'ducVuEntrer', 'ducIci', 'ducTrain'), mots: /\bduc\b|esseintes/, sourds: ['duc', 'esseintes', 'floressas'] },
+    DUC: { label: 'Le duc des Esseintes', par: ['KULTEN'], quand: drap('ducVu', 'ducVenu', 'ducEntre', 'ducVuEntrer', 'ducIci', 'ducTrain'), mots: /(?<!grand )\bduc\b|esseintes/, sourds: ['duc', 'esseintes', 'floressas'] },
     MAX: { label: 'Max von Wurtheim', quand: drap('maxVu', 'rdvClub'), mots: /\bmax\b|wurtheim/, sourds: ['max', 'maximilian', 'wurtheim'] },
     CHATNOIR: { label: 'Le Chat Noir et son club', quand: drap('connu:la_chatnoir', 'rdvClub'), mots: /chat noir|club de sept heures/, concepts: ['CHATNOIR', 'CLUB'] },
     MAISONDUC: { label: 'La maison de la rue du Pré', par: ['KULTEN'], quand: drap('connu:la_pre'), mots: /rue du pre\b/, concepts: ['MAISONDUC'] },

@@ -100,8 +100,8 @@
       r: '« Des couches ! » Il vous montre du doigt, enchanté. « C’est exactement cela, et personne ici ne le comprendra. Vous verrez tout à l’heure. »' },
     { id: 'm_avocat', cond: avant, metier: 'avocat', dit: '« Vous savez que la moitié de cette salle rêve de vous voir trébucher, Julius ? »',
       r: '« La moitié ? Vous êtes généreux. » Il lisse ses moustaches. « Plaidez pour moi s’ils me lapident, mon {ami}. Ce sera votre plus belle affaire. »' },
-    { id: 'm_detective', cond: avant, metier: 'detective', dit: '« Trois messieurs vous regardent depuis tout à l’heure. Vous les connaissez ? »',
-      r: '« Trois ? Moi qui croyais en avoir quarante. » Il ne se retourne pas, et c’est peut-être ce qui vous frappe le plus.' },
+    { id: 'm_detective', cond: avant, metier: 'detective', dit: '« Il y a là-bas des messieurs qui ne vous quittent pas des yeux. Vous les connaissez ? »',
+      r: '« Seulement ceux-là ? Moi qui croyais en avoir quarante. » Il ne se retourne pas, et c’est peut-être ce qui vous frappe le plus.' },
     { id: 'm_dilettante', cond: avant, metier: 'dilettante', dit: '« Si vous m’ennuyez ce soir, Julius, je vous le ferai payer en champagne. »',
       r: '« M’ennuyer ? Ce soir, on va s’accrocher aux nappes. » Il vous fait signe de vous pencher. « Asseyez-vous près de la porte, au cas où il faudrait fuir. »' },
     { id: 'm_ecrivain', cond: avant, metier: 'ecrivain', dit: '« Vous me donnerez de quoi écrire, ce soir ? »',
@@ -447,4 +447,313 @@
     { id: 'm_antiquaire', metier: 'antiquaire', ton: 'flatter', dit: '« Ce comptoir, c’est de l’acajou de Cuba, n’est-ce pas ? »',
       r: '« Vous avez l’œil, {m} ! Personne ne le remarque jamais. » Il le caresse du plat de la main, comme un chat.', humeur: 1 }
   ];
+
+  // ================================================================ le reste de Londres
+  var sait = function (k) { return function (api) { return api.sait(k); }; };
+  var pasSu = function (k) { return function (api) { return !api.sait(k); }; };
+
+  // ---------------------------------------------------------------- le sergent Rigby, brigade des incendies
+  L.npcs.rigby.adieu = '« Merci, sergent. »';
+  L.npcs.rigby.dialogue = [
+    { id: 'incendie', garde: true, sujet: 'incendie', theme: 'l’incendie', suite: [
+      { id: 'essence', ton: 'relancer', dit: '« De l’essence ? Dans une bibliothèque ? »',
+        r: '« Des bidons entiers, {m}. On l’a versée sur les rayonnages, rangée par rangée, comme on arrose un jardin. Celui qui a fait ça avait tout son temps, et il savait ce qu’il voulait voir brûler. »',
+        voix: [{ comp: 'Psychologie', seuil: 50, dit: 'Il dit « celui qui a fait ça » avec une sorte de respect. Le respect d’un artisan pour un autre.' }] },
+      { id: 'corps', ton: 'douter', dit: '« Pas de corps… Vous en êtes sûr ? »',
+        r: '« Les cendres ne mentent pas, {m}. Un homme qui brûle laisse des os, des dents, une alliance. Là, rien. Le professeur n’était pas dans la maison quand elle a pris feu. » Il hésite. « Ou alors on l’avait emporté avant. »' },
+      { id: 'ouvriers', ton: 'relancer', dit: '« Et les ouvriers, sur l’échafaudage ? »', sujet: 'incendie' }
+    ] },
+    { id: 'beddows', garde: true, sujet: 'beddows', theme: 'le domestique', suite: [
+      { id: 'moitie', ton: 'douter', dit: '« Vous n’y croyez qu’à moitié. Pourquoi ? »',
+        r: '« Trente et un ans de service, {m}. Un domestique qui veut voler son maître le fait la première année, pas la trente et unième. Et on ne met pas le feu à une maison qu’on a cirée pendant trente ans. » Il tapote son crayon. « Mais un témoin est un témoin. »' },
+      { id: 'trouver', ton: 'affirmer', dit: '« Je le connais. Je peux vous aider à le retrouver. »',
+        r: '« Alors trouvez-le avant les autres, {m}. Les autres ne lui laisseront pas le temps de s’expliquer. »', humeur: 1 }
+    ] },
+    { id: 'cocher', garde: true, sujet: 'cocher' },
+    { id: 'chelsea', sait: ['MEURTRES', 'INCENDIE'], dit: '« Les trois morts du Chelsea Arms, et maintenant cet incendie. Vous ne voyez pas de lien ? »', sujet: 'makryat' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous toussez comme un mineur, sergent. »',
+      r: '« Vingt-cinq ans de fumée, docteur. Mes poumons ont la couleur de ma moustache. » Il tousse encore, ravi qu’on s’en soucie.', humeur: 1 },
+    { id: 'm_journaliste', metier: 'journaliste', sait: ['INCENDIE'], ton: 'ruse', dit: '« Le Courier aimerait votre avis sur l’incendie, sergent. Officieusement. »',
+      r: '« Officieusement ? Écrivez « feu de cheminée, enquête en cours ». Et si je lis « essence » dans votre canard, je saurai d’où ça vient. »' },
+    { id: 'm_antiquaire', metier: 'antiquaire', sait: ['INCENDIE'], dit: '« Il y avait des pièces de grande valeur, dans cette bibliothèque. »',
+      r: '« Il y en avait. Il n’y en a plus. » Il réfléchit. « Drôle de chose : les vitrines étaient fermées à clé, et les clés n’étaient pas dans les serrures. Le domestique savait ce qu’elles contenaient. Lui seul. »',
+      voix: [{ comp: 'Évaluation', seuil: 50, dit: 'Des vitrines fermées, les clés envolées. On emporte d’abord ce qui compte ; on brûle ensuite le reste, pour qu’on ne sache jamais ce qui manque.' }] },
+    { id: 'piquer', ton: 'conflit', humeur: -1, sait: ['INCENDIE'], dit: '« Trois jours, et toujours pas de coupable, sergent ? »',
+      r: '« J’ai un coupable, {m} : le feu. Pour le reste, je préfère un innocent libre qu’un domestique pendu à tort. » Il retourne à ses rapports.' }
+  ];
+
+  // ---------------------------------------------------------------- Mustapha Köprülü, à l'ambassade
+  L.npcs.mustapha.adieu = '« Merci de m’avoir reçu{e}. »';
+  L.npcs.mustapha.dialogue = [
+    { id: 'makryat', garde: true, toujours: true, jet: 'persuasion_mustapha', ton: 'question',
+      cond: function (api) { return !api.has('AGE') && api.flag('persMus') !== jour(api); },
+      dit: '« Le dossier Makryat, monsieur l’attaché. J’ai besoin de savoir qui il est vraiment. »', redit: '« Le dossier Makryat. Je reviens vous le demander, monsieur l’attaché. »', sujet: 'makryat' },
+    { id: 'cafe', garde: true, jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
+      dit: '« Constantinople me manque, vous savez. Le Bosphore, le soir, et ce café qu’on boit debout. »', sujet: 'cafe' },
+    { id: 'presse', dit: '« Nos journaux ne vous ménagent pas, cette semaine. »', sujet: 'presse', theme: 'les journaux', suite: [
+      { id: 'republique', ton: 'relancer', dit: '« On se bat chez vous, dites-vous ? »',
+        r: '« Un général d’Ankara a chassé le sultan, {m}. Nous aurons une république avant l’été. Vos journaux préfèrent parler de passeports. C’est plus facile à comprendre. »' },
+      { id: 'excuser', ton: 'compatir', dit: '« Je suis désolé{e} pour ce qu’ils écrivent. Ils ne savent rien. »',
+        r: 'Il incline la tête, surpris. « Vous êtes le premier Anglais à me dire cela, cette semaine. » Un temps. « Le premier Anglais tout court. »', humeur: 1 }
+    ] },
+    { id: 'mosquee', sait: ['MOSQUEE'], dit: '« Que savez-vous de la Mosquée Maudite ? »', sujet: 'mosquee', theme: 'la Mosquée Maudite', suite: [
+      { id: 'chiens', ton: 'relancer', dit: '« Les chiens n’y entrent pas ? »',
+        r: '« Les chiens de Stamboul entrent partout, {m}, même dans les cafés. Pas là. Ils s’arrêtent au coin de la rue, et ils grondent. C’est une histoire, je vous dis. » Il ne sourit plus du tout.' }
+    ] },
+    { id: 'deuil', ton: 'compatir', cond: function (api) { return api.has('AGE') || api.has('DOSSIERS'); }, dit: '« Cette affaire vous touche plus que vous ne le dites. »',
+      r: 'Il regarde la fenêtre, la pluie, longtemps. « Mon frère est mort à Gallipoli, {m}, en tirant sur des Anglais qui tiraient sur lui. Ici, je souris à des Anglais toute la journée. Il faut bien que quelque chose me touche. »' },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'conflit', humeur: -1, dit: '« Le Courier se demande si la Turquie vend vraiment ses passeports. »',
+      r: '« Le Courier peut se le demander longtemps. » Sa politesse se referme comme un éventail. « Je vous raccompagne ? »' },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« Un antiquaire de Constantinople, établi à Islington… Le métier voyage bien. »',
+      r: '« Les antiquités voyagent, {m}. Les antiquaires suivent. » Il esquisse un sourire. « Chez nous, on dit qu’un bon antiquaire vend le passé, et qu’un mauvais le rachète. »' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous dormez mal, monsieur Köprülü. Ça se voit. »',
+      r: '« Le brouillard, docteur. Et le café. » Il repose sa tasse. « Et les lettres de mon ministère, qui me demandent chaque matin pourquoi un nom turc est en première page du Times. »' }
+  ];
+
+  // ---------------------------------------------------------------- le buraliste d'Islington
+  L.npcs.voisin.adieu = '« Merci, monsieur. »';
+  L.npcs.voisin.dialogue = [
+    { id: 'police', ton: 'reagir', dit: '« Non, je ne suis pas de la police. Rassurez-vous. »',
+      r: '« Tant mieux. Ils sont venus trois fois, ils ont acheté deux paquets de Woodbine en tout. » Il s’essuie les mains sur son gilet. « Alors, qu’est-ce qu’on vous sert ? »', humeur: 1 },
+    { id: 'vieux', garde: true, sujet: 'vieux', theme: 'le vieux Turc', suite: [
+      { id: 'encore', ton: 'relancer', dit: '« Et avant qu’il ferme ? Quelque chose d’inhabituel ? »', sujet: 'vieux' },
+      { id: 'photos', ton: 'douter', sait: ['MEURTRES'], dit: '« Les trois morts des journaux, ce n’était pas lui ? »', sujet: 'photos' },
+      { id: 'cle', ton: 'relancer', dit: '« Il vous laissait sa clé, quand il partait ? »', sujet: 'cle' }
+    ] },
+    { id: 'client', garde: true, sujet: 'client' },
+    { id: 'tabac', ton: 'geste', cond: function (api) { return (api.s.money || 0) >= 0.05 && !api.flag('tabacVoisin'); },
+      dit: '(Acheter un paquet de tabac, et laisser la monnaie.) « Gardez tout. »',
+      r: 'Il empoche la monnaie sans compter. « Vous êtes un vrai client, vous. Pas comme les autres. »', humeur: 1,
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('tabacVoisin', true); api.topic('voisin', 'client'); } },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« J’ai connu sa boutique. De belles pièces, pour un quartier pareil. »',
+      r: '« De belles pièces, et jamais un client. Je me suis toujours demandé comment il payait son loyer. » Il baisse la voix. « Il payait en or. Des souverains de la reine Victoria, tout neufs. »',
+      voix: [{ comp: 'Évaluation', seuil: 55, dit: 'Des souverains de Victoria, tout neufs, en 1923 : des pièces gardées dans un coffre depuis trente ans. Ou rapportées d’un endroit où le temps ne les a pas touchées.' }] }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Atkins, la logeuse de Stoke Newington
+  L.npcs.atkins.adieu = '« Merci, Mrs Atkins. »';
+  L.npcs.atkins.dialogue = [
+    { id: 'payer', garde: true, sujet: 'payer', ton: 'geste', dit: '(Lui donner six pence.) « Pour voir la chambre. »' },
+    { id: 'soir', garde: true, sujet: 'soir', theme: 'le soir de la disparition', suite: [
+      { id: 'bruit', ton: 'relancer', dit: '« Vous n’avez rien entendu ? Pas un bruit ? »', sujet: 'soir' },
+      { id: 'peur', ton: 'compatir', dit: '« Vous dormez encore, la nuit ? »',
+        r: 'Elle cesse de sourire. « Pas beaucoup, mon chou. Des fois, j’entends un train. Un petit train, là-haut, qui tourne. Et il n’y a plus de train là-haut. La police l’a emporté. »',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: 'Pour la première fois, elle ne joue pas. Elle a peur, et elle a honte d’avoir peur.' }] }
+    ] },
+    { id: 'lui', dit: '« Comment était-il, Mr Stanley ? »', sujet: 'lui', theme: 'Mr Stanley', suite: [
+      { id: 'photo', ton: 'geste', dit: '(Lui demander si vous pouvez garder la photographie.)',
+        r: '« Gardez-la, mon chou. J’en ai une autre. Si vous le retrouvez, dites-lui que sa chambre l’attend. Payée jusqu’à la fin du mois. »' }
+    ] },
+    { id: 'maquette', garde: true, sujet: 'maquette' },
+    { id: 'police', garde: true, sujet: 'police', theme: 'la police', suite: [
+      { id: 'poste', ton: 'relancer', dit: '« Le poste est loin ? »',
+        r: '« Au coin de Church Street, mon chou. Demandez le sergent, il est gentil. Bête, mais gentil. »' }
+    ] },
+    { id: 'vane', garde: true, sujet: 'vane', theme: 'la médium', suite: [
+      { id: 'wagon', ton: 'relancer', dit: '« Un de ses petits wagons ? »',
+        r: '« Un petit wagon de troisième classe, peint à la main. Elle l’a posé sur sa table, et elle a dit qu’il tremblait. Il tremblait, mon chou. Je l’ai vu. »' },
+      { id: 'escroc', ton: 'douter', dit: '« Une guinée pour ça ? Elle vous a roulée, Mrs Atkins. »',
+        r: '« Peut-être bien. » Elle hausse les épaules. « Mais elle a dit qu’il était heureux. Personne d’autre ne me l’a dit. »' }
+    ] },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'flatter', dit: '« Une photo de vous devant la chambre, pour le Courier ? »',
+      r: 'Elle se recoiffe aussitôt, bigoudis compris. « Mon profil gauche, mon chou. Et écrivez bien Atkins avec un s. Les gens viendront de Brighton. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- le sergent de Stoke Newington
+  L.npcs.sergent.adieu = '« Merci, sergent Hobbs. »';
+  L.npcs.sergent.dialogue = [
+    { id: 'stanley', garde: true, sujet: 'stanley', theme: 'Henry Stanley', suite: [
+      { id: 'fenetre', ton: 'douter', dit: '« Par la fenêtre ? Au deuxième étage, en pleine nuit ? »',
+        r: '« Les gens font des choses étonnantes quand ils ont des dettes, {m}. » Il ne vous regarde pas. « J’ai vu un homme sortir par une lucarne pour échapper à sa belle-mère. »',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: 'Il sait que c’est absurde. Mais l’autre explication, il ne veut même pas la regarder en face.' }] },
+      { id: 'suie', ton: 'relancer', dit: '« Et la suie, au plafond ? »',
+        r: '« Un réchaud, sans doute. Ou le train électrique. » Il tire sur sa moustache. « Le rapport dit « court-circuit ». Le rapport, c’est moi qui l’ai écrit. »' }
+    ] },
+    { id: 'credit', garde: true, sujet: 'credit', jet: 'credit_sergent', dit: '« Sergent, entre gens sérieux : le train, et ce qu’on a trouvé dans la chambre. »' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous avez vu des restes, sergent ? En tant que médecin, ça m’intéresserait. »',
+      r: '« Des restes ? » Il blêmit. « Un peu de cendre grasse sur le tapis, docteur, et une odeur de rôti. Je ne mange plus de rôti. »' }
+  ];
+
+  // ---------------------------------------------------------------- Arthur Butter, de l'Association des amis du rail
+  L.npcs.butter.adieu = '« Merci de votre accueil, Mr Butter. »';
+  L.npcs.butter.dialogue = [
+    { id: 'stanley', garde: true, sujet: 'stanley', theme: 'Henry Stanley', suite: [
+      { id: 'histoire', ton: 'relancer', dit: '« Pas beaucoup de mémoire pour l’histoire ? »',
+        r: '« Il achetait ce qui était beau, {m}, sans demander d’où ça venait. Un collectionneur doit toujours demander d’où ça vient. Toujours. »' }
+    ] },
+    { id: 'maquette', garde: true, sujet: 'maquette', theme: 'la maquette', suite: [
+      { id: 'quatrevingtdixsept', ton: 'relancer', dit: '« L’express de 97 ? Racontez-moi. »', sujet: 'maquette' },
+      { id: 'debarrasser', ton: 'douter', dit: '« Vous avez hâte de vous en débarrasser, on dirait. »',
+        r: 'Il rit, un peu trop fort. « Moi ? Pas du tout. » Puis, plus bas : « La nuit, à la cave, on l’entend. Un petit roulement, comme un train au loin. Ma femme dit que ce sont les canalisations. »',
+        voix: [{ comp: 'Écouter', seuil: 45, dit: 'Là, sous vos pieds. Très faible. Un roulement régulier, ta-tam, ta-tam, qui s’arrête dès que vous retenez votre souffle.' }] }
+    ] },
+    { id: 'emprunt', garde: true, sujet: 'emprunt', jet: 'credit_butter', dit: '« Vous me la prêteriez, cette maquette ? J’en prendrai le plus grand soin. »' },
+    { id: 'voyage', garde: true, sujet: 'voyage' },
+    { id: 'diner', garde: true, sujet: 'diner', theme: 'le dîner', suite: [
+      { id: 'exception', ton: 'relancer', dit: '« Une circonstance exceptionnelle ? »',
+        r: '« Rapportez-moi des nouvelles de Stanley, {m}, et vous dînerez à ma droite. C’est le mieux que je puisse offrir. »' }
+    ] },
+    { id: 'gravures', ton: 'flatter', dit: '« Quelle collection de gravures ! C’est une Stephenson, là, au-dessus de la cheminée ? »',
+      r: '« La Rocket de 1829 ! » Il rayonne. « Vous êtes le premier visiteur en dix ans à la reconnaître. Asseyez-vous, je vous en prie. Un sherry ? »', humeur: 1 },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« Une livre pour une telle pièce ? Vous avez fait une affaire, ou on vous l’a refilée. »',
+      r: '« On me l’a refilée, {m}, vous avez l’œil. » Il soupire. « Stanley l’avait payée une livre à un antiquaire d’Islington, qui avait l’air pressé qu’elle s’en aille. Personne ne vend une pièce pareille une livre. Personne d’honnête. »' }
+  ];
+
+  // ---------------------------------------------------------------- Randolph Alexis, dans le train de 1897
+  L.npcs.alexis.adieu = '« Excusez-moi. »';
+  L.npcs.alexis.dialogue = [
+    { id: 'lui', garde: true, sujet: 'lui', theme: 'son histoire', suite: [
+      { id: 'ennemis', ton: 'relancer', dit: '« Fuir vos ennemis ? Quels ennemis ? »',
+        r: '« Des hommes qui voulaient ce que j’avais trouvé. Ils doivent être morts, depuis. Tout le monde meurt, dehors. Ici, c’est plus économique. »' },
+      { id: 'porte', ton: 'relancer', dit: '« Une porte dans la cloison ? Comment ? »', sujet: 'lui' },
+      { id: 'mentir', ton: 'douter', dit: '« Vous mentez, Alexis. Pas tout le temps, mais vous mentez. »',
+        r: 'Il sourit, de toutes ses dents. « Tout le monde ment, très cher. Moi, j’ai eu vingt-cinq ans pour m’entraîner. »', humeur: -1 }
+    ] },
+    { id: 'temps', dit: '« Depuis combien de temps êtes-vous ici ? »', sujet: 'temps', theme: 'le temps', suite: [
+      { id: 'corriger', ton: 'affirmer', dit: '« Nous sommes en 1923, Alexis. »',
+        r: 'Il cesse de sourire. Il regarde les traits du plafond, longtemps. « Alors j’ai mal compté. » Sa voix est très calme. « Alors j’ai beaucoup dormi. »',
+        voix: [{ comp: 'Psychologie', seuil: 50, dit: 'Il le savait. Il voulait seulement vous l’entendre dire.' }] },
+      { id: 'taire', ton: 'silence', dit: '(Ne pas le corriger.)', recit: 'Vous laissez l’année 1911 flotter dans le wagon, avec la poussière.' }
+    ] },
+    { id: 'plan', garde: true, sujet: 'plan' },
+    { id: 'morts', dit: '« Et ces… choses, dehors ? »', sujet: 'morts', theme: 'les morts', suite: [
+      { id: 'vouloir', ton: 'relancer', dit: '« Ce que j’ai ? »',
+        r: '« Votre chaleur, votre poids, votre place dans le monde. Ils sont partis sans bagages, voyez-vous. Ils voudraient bien les vôtres. »' }
+    ] },
+    { id: 'albert', ton: 'douter', dit: '« D’autres voyageurs sont passés par ici ? »', sujet: 'albert' },
+    { id: 'psy', garde: true, sujet: 'psy', jet: 'psy_alexis', ton: 'silence', dit: '(L’observer, sans rien dire.)' }
+  ];
+
+  // ---------------------------------------------------------------- Henry Stanley, dans le train de 1897
+  L.npcs.stanley.adieu = '« Je reviens, Henry. Je vous le promets. »';
+  L.npcs.stanley.dialogue = [
+    { id: 'histoire', garde: true, sujet: 'histoire', theme: 'ce qui lui est arrivé', suite: [
+      { id: 'calmer', ton: 'compatir', dit: '« Calmez-vous, Henry. Vous êtes vivant. Nous allons sortir d’ici. »',
+        r: 'Il serre vos mains si fort qu’elles vous font mal. « Vous promettez ? Personne ne sort d’ici. Personne. Les autres disaient ça aussi, au début. »', humeur: 1 },
+      { id: 'butter', ton: 'relancer', dit: '« Mr Butter s’inquiète pour vous. Mrs Atkins aussi. »',
+        r: '« Arthur ? » Il rit, en pleurant. « Le brave Arthur. Il m’avait dit de me méfier des affaires trop belles. Une livre, pour une merveille pareille ! Dites-lui qu’il avait raison. Dites-lui que ce n’est pas sa faute. »' }
+    ] },
+    { id: 'alexis', dit: '« Et Alexis ? Vous lui faites confiance ? »', sujet: 'alexis', theme: 'Alexis', suite: [
+      { id: 'gigot', ton: 'relancer', dit: '« Comme un gigot ? »',
+        r: '« Il compte, la nuit. Les passagers, les places, les rations. Il dit qu’il faut toujours prévoir. » Il frissonne. « Prévoir quoi ? »' }
+    ] },
+    { id: 'trains', ton: 'humour', dit: '« Vous aimez toujours les trains, Henry ? »', sujet: 'trains' }
+  ];
+
+  // ---------------------------------------------------------------- le conservateur du British Museum
+  L.npcs.bibliothecaire.adieu = '« Merci. Je vous laisse à vos livres. »';
+  L.npcs.bibliothecaire.dialogue = [
+    { id: 'carte', garde: true, sujet: 'carte' },
+    { id: 'chut', ton: 'humour', dit: '(À voix très basse.) « Pardon. On m’a dit que les livres ici écoutent aux portes. »',
+      r: 'Le lorgnon tremble. Est-ce un sourire ? « Les livres, non. Moi, oui. » Il vous fait signe d’approcher.', humeur: 1 },
+    { id: 'smith', dit: '« Le professeur Smith venait souvent travailler ici ? »',
+      r: '« Le mardi et le jeudi, place 14, toujours la même. Il rendait ses livres à l’heure et ne cornait jamais les pages. » Une pause. « Ces derniers mois, il demandait des ouvrages en turc ancien. Et il prenait des notes dans un petit carnet noir, qu’il ne quittait pas. »' },
+    { id: 'm_professeur', metier: ['professeur', 'archeologue', 'antiquaire'], dit: '« Je suis un habitué de la salle de lecture, vous savez. »',
+      r: 'Il vous détaille, puis consulte son registre. « En effet. » Le ton se réchauffe d’un degré. « Vous connaissez donc le règlement. Et le règlement vous connaît. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- l'agent de faction et le laitier, à St John's Wood
+  L.npcs.agentsj.adieu = '« Bon courage, agent. »';
+  L.npcs.agentsj.dialogue = [
+    { id: 'proprio', ton: 'confier', dit: '« Je connaissais le propriétaire. C’est un ami. »',
+      r: '« Ah. » Il ôte son casque, gêné, le remet. « Désolé, {m}. Vraiment. On espère tous qu’il est quelque part, au chaud. »', humeur: 1 },
+    { id: 'feu', garde: true, sujet: 'feu', theme: 'l’incendie', suite: [
+      { id: 'rigby', ton: 'relancer', dit: '« Qui s’occupe de l’enquête ? »', sujet: 'feu' }
+    ] },
+    { id: 'beddows', garde: true, sujet: 'beddows', theme: 'le domestique', suite: [
+      { id: 'traces', ton: 'relancer', dit: '« Et ce laitier dont on parle ? »', sujet: 'beddows' }
+    ] },
+    { id: 'fouiller', garde: true, sujet: 'fouiller', ton: 'question', dit: '« Je pourrais jeter un œil aux ruines ? Deux minutes. »' },
+    { id: 'the', ton: 'geste', cond: function (api) { return !api.flag('agentLaisse') && (api.s.money || 0) >= 0.05; },
+      dit: '(Lui rapporter un thé brûlant de la cabane du cocher, au coin de la rue.)',
+      r: 'Il prend le gobelet à deux mains, comme une relique. « Vous êtes un saint, {m}. » Il regarde à droite, à gauche. « Deux minutes, alors. Je n’ai rien vu. »',
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('agentLaisse', true); } }
+  ];
+  L.npcs.laitier.adieu = '« Merci. Bonne tournée. »';
+  L.npcs.laitier.dialogue = [
+    { id: 'vu', garde: true, sujet: 'vu', theme: 'cette nuit-là', suite: [
+      { id: 'ensuite', ton: 'relancer', dit: '« Et ensuite ? »', sujet: 'vu' },
+      { id: 'visage', ton: 'relancer', dit: '« Vous avez vu son visage ? »', sujet: 'visage',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: '« Les souliers d’un autre. » Il ne cherche pas l’effet. Il a vraiment vu un homme mal à l’aise dans son propre corps.' }] },
+      { id: 'cocher', ton: 'relancer', dit: '« Le cocher, vous le reconnaîtriez ? »', sujet: 'vu' }
+    ] },
+    { id: 'pinte', ton: 'geste', sait: ['FUYARD'], cond: function (api) { return (api.s.money || 0) >= 0.05 && !api.flag('pinteLaitier'); },
+      dit: '(Lui offrir de quoi se payer une pinte.) « Pour la peine. »',
+      r: '« Ça, c’est parlé. » Il empoche la pièce. « Vous savez quoi ? Le fardeau, sur son épaule… ça bougeait. Un peu. Je l’ai dit à personne, on m’aurait pris pour un ivrogne. »',
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('pinteLaitier', true); } }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Pike, à la morgue du Daily Courier
+  L.npcs.pike.adieu = '« Merci, Mrs Pike. »';
+  L.npcs.pike.dialogue = [
+    { id: 'admirer', ton: 'flatter', dit: '« Quel ordre, Mrs Pike. On pourrait retrouver une virgule de 1850, ici. »',
+      r: '« De 1832, {m}. Avant, c’était un capharnaüm. » Elle se redresse d’un centimètre. « Que cherchez-vous ? Je vous le trouve en dix minutes. »', humeur: 1 },
+    { id: 'aide', dit: '« Comment marche votre classement ? »', sujet: 'aide' },
+    { id: 'alexis', garde: true, sujet: 'alexis' },
+    { id: 'makryat', garde: true, sujet: 'makryat' },
+    { id: 'stanley', garde: true, sujet: 'stanley' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur Smith', suite: [
+      { id: 'vane', ton: 'relancer', dit: '« Les médiums qu’il a démasqués, vous avez leurs dossiers ? »', sujet: 'vane' }
+    ] },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'humour', dit: '« Promis, Mrs Pike, cette fois je ne corne aucune page. »',
+      r: '« C’est ce que vous disiez la dernière fois, Miss Doyle. Et la fois d’avant. » Elle vous tend pourtant les gants de coton blanc. « Mettez ça. »' }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Hortense Vane, médium
+  L.npcs.vane.adieu = '« Je vous laisse, Mrs Vane. »';
+  L.npcs.vane.dialogue = [
+    { id: 'seance', garde: true, sujet: 'seance' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur Smith', suite: [
+      { id: 'gaze', ton: 'relancer', dit: '« Il a tiré sur votre gaze ? »',
+        r: '« De la mousseline de Lyon, très {cher}, la plus fine. Il l’a brandie comme un drapeau. Les gens ont ri. Les gens rient toujours, quand on leur retire ce qu’ils aimaient. »' },
+      { id: 'rancune', ton: 'douter', dit: '« Vous lui en voulez encore. »',
+        r: '« Lui en vouloir ? » Elle rit, sans joie. « Il avait raison, très {cher}. C’est ce qu’on ne pardonne pas. »' }
+    ] },
+    { id: 'trucs', garde: true, sujet: 'trucs', ton: 'conflit', dit: '« Montrez-moi vos trucs, Mrs Vane. Les fils, les pédales, la gaze. »' },
+    { id: 'albert', garde: true, sujet: 'albert', theme: 'Albert', suite: [
+      { id: 'somme', ton: 'relancer', dit: '« Trois Albert, tombés à la Somme ? »',
+        r: '« Les veuves veulent des fils qui pardonnent, très {cher}. Je leur en donne. C’est un service, pas une escroquerie. Enfin, pas seulement. »' }
+    ] },
+    { id: 'atkins', garde: true, sujet: 'atkins' },
+    { id: 'm_parapsychologue', metier: ['parapsychologue', 'medecin'], dit: '« Vous avez l’air d’avoir vu quelque chose de vrai, Mrs Vane. Pour une fois. »', cond: function (api) { return !!api.flag('seanceFaite'); },
+      r: 'Elle serre son châle. « Trente ans de faux, et le seul vrai m’arrive maintenant, quand je n’y crois plus. » Elle vous regarde enfin. « Vous savez ce que ça fait, très {cher} ? Ça fait peur. »' }
+  ];
+
+  // ---------------------------------------------------------------- Barnaby Rudd, au Museum Tavern
+  L.npcs.patron.adieu = '« Bonne soirée, Barnaby. »';
+  L.npcs.patron.dialogue = [
+    { id: 'pinte', ton: 'geste', cond: function (api) { return (api.s.money || 0) >= 0.03 && !api.flag('pintePub'); },
+      dit: '(Commander une pinte.) « Une bitter, s’il vous plaît. »',
+      r: 'Il tire la pinte avec lenteur, en artiste. « Voilà qui est mieux. Maintenant, la question. »', humeur: 1,
+      fait: function (api) { if (api.pay) api.pay(0.03); api.flag('pintePub', true); } },
+    { id: 'ragots', garde: true, sujet: 'ragots' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur', suite: [
+      { id: 'double', ton: 'reagir', dit: '« Un double, alors. Comme lui. »',
+        r: '« Un double, comme le professeur ? » Il vous sert sans vous quitter des yeux. « C’est pour la maison, {m}. Ce soir, je n’ai pas le cœur à compter. »' },
+      { id: 'mois', ton: 'relancer', dit: '« Depuis un mois, il ne venait plus ? »',
+        r: '« Plus une fois. La dernière, il est resté au comptoir sans toucher à sa demi-pinte. Il regardait la porte. Chaque fois qu’elle s’ouvrait, il sursautait. Le professeur Smith, qui sursaute ! »' }
+    ] }
+  ];
+
+  // ---------------------------------------------------------------- le révérend Hollis
+  L.npcs.hollis.adieu = '« Merci, mon père. »';
+  L.npcs.hollis.dialogue = [
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'Julius Smith', suite: [
+      { id: 'orgue', ton: 'relancer', dit: '« Il venait écouter l’orgue ? »',
+        r: '« Je répète Bach le mercredi soir. Il s’asseyait au troisième rang et il fermait les yeux. Il disait que c’était la seule preuve de Dieu qu’il acceptait. »' },
+      { id: 'dernier', ton: 'compatir', dit: '« Et le dernier mercredi ? »',
+        r: '« Il n’est pas venu. » Il pose les cantiques. « C’était la première fois en vingt ans. J’ai joué quand même. Pour personne, ou pour lui. »' }
+    ] },
+    { id: 'mal', garde: true, sujet: 'mal', theme: 'le mal', suite: [
+      { id: 'emprunter', ton: 'relancer', dit: '« En nous empruntant ? »',
+        r: '« Un visage qu’on porte, une main qu’on dirige. Les vieux exorcistes disaient : le diable n’a pas de peau, il faut qu’il en trouve une. » Il vous regarde. « Je n’aime pas cette idée. Elle me revient souvent, ces jours-ci. »' },
+      { id: 'croire', ton: 'confier', dit: '« Je ne sais plus ce que je crois, mon père. »',
+        r: '« C’est le début de la foi, ou de la sagesse. Les deux se ressemblent beaucoup, au commencement. » Il sourit. « Revenez quand vous voudrez. L’église ne ferme jamais tout à fait. »', humeur: 1 }
+    ] },
+    { id: 'vane', garde: true, sujet: 'vane', theme: 'Mrs Vane', suite: [
+      { id: 'pleure', ton: 'relancer', dit: '« Elle a pleuré ? Pourquoi ? »',
+        r: '« Je ne sais pas, et je ne le lui ai pas demandé. On ne demande pas pourquoi aux gens qui pleurent dans une église. Ils le savent, ou ils viennent pour l’apprendre. »' }
+    ] }
+  ];
+
 })(typeof window !== 'undefined' ? window : globalThis);

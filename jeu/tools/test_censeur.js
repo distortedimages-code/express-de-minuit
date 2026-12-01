@@ -8,7 +8,7 @@
 'use strict';
 global.window = global; global.RPG_ABSENTS = []; global.RPG_PROCES = []; global.RPG_SUJETS = [];
 // les mêmes pièces, dans le même ordre que le jeu (build.py)
-for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
+for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
 const C = require('./censeur_lib.js'), fs0 = require('fs');
 const args = process.argv.slice(2), seul = args.find(a => !a.startsWith('--') && !/^\d+$/.test(a));
 const NB = +(args[args.indexOf('--parties') + 1] || 0) || 40, souple = args.includes('--souple');

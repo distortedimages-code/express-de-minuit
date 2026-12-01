@@ -57,7 +57,9 @@ for (let n = 0; n < 3000; n++) {
 const toutes = [];
 { const g0 = RPG.createGame(L, null, { rng, pc: JSON.parse(JSON.stringify(L.pregens[0])) });
   Object.keys(L.npcs).forEach(q => { const A = g0.repArbre(q); if (A) Object.keys(A.tous).forEach(id => toutes.push({ q, x: A.tous[id] })); }); }
-const jamais = toutes.filter(t => !vu[t.q + '/' + t.x.id]).map(t => t.q + '/' + t.x.id);
+// (la couverture : les personnages qu'on met en situation ici ; les répliques tirées des anciens sujets suivent leurs gardes)
+const enSituation = new Set(SITUATIONS.map(x => x.qui));
+const jamais = toutes.filter(t => enSituation.has(t.q) && !t.x.auto && !vu[t.q + '/' + t.x.id]).map(t => t.q + '/' + t.x.id);
 const jets = toutes.filter(t => t.x.comp);
 const sansOk = jets.filter(t => !ok[t.q + '/' + t.x.id]).map(t => t.q + '/' + t.x.id), sansKo = jets.filter(t => !ko[t.q + '/' + t.x.id]).map(t => t.q + '/' + t.x.id);
 console.log('Dialogues : ' + parties + ' conversations, ' + toutes.length + ' répliques (' + toutes.filter(t => t.x._dans).length + ' dans des fils), ' + jets.length + ' jets.');
