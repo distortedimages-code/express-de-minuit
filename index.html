@@ -2518,6 +2518,7 @@ body.dialogue .e-ask:last-child { display: none; }
         else return false;
       }
       // une chose nommée seule (« crie la nuit ») qui ne se prend pas : on en parle
+      if (S[k] && !exigences(S[k])) return false;
       var e = S[k], rep = e[lu.intent] || (lu.intent === 'demander' ? e.parler : null) || (lu.intent === 'refuser' ? (S._refus || e.prendre) : null) || (lu.seul ? (e.demander || e.parler) : null);
       if (!rep) return false;
       direSuite(npc, st, 'table:' + tb.sujet + ':' + k + ':' + lu.intent, rep, p);
@@ -2637,7 +2638,7 @@ body.dialogue .e-ask:last-child { display: none; }
         return;
       }
       s.talk = npcId;
-      if (npc.dialogue) { var Rt = repEtat(npcId); Rt.fil = null; Rt.session = (Rt.session || 0) + 1; }
+      if (aDialogue(npc)) { var Rt = repEtat(npcId); Rt.fil = null; Rt.session = (Rt.session || 0) + 1; }
       var first = !st.met;
       st.met = true;
       if (st.closedUntil >= 0 && st.patience <= 0) {
@@ -2653,7 +2654,7 @@ body.dialogue .e-ask:last-child { display: none; }
         apprendDe(npc); // le rencontrer, c'est savoir qui il est (« Randolph Alexis, pour vous servir »)
         talkMode = null;
       }
-      if (npc.dialogue && npc.voix && s.talk === npcId) repVoix(npc, npc.voix, repEtat(npcId)); // les voix intérieures, dès l'abord
+      if (aDialogue(npc) && s.talk === npcId) repVoix(npc, voixDe(npc), repEtat(npcId)); // les voix intérieures, dès l'abord
       if (p && s.talk === npcId) {
         // « je l'ai vu » : « l' » ne désigne quelqu'un, pour ce personnage, que si on en a déjà parlé avec lui
         var horsTerrain = p.pronom && !abordes(npcId)[p.pronom] ? p.pronom : null;
@@ -3470,8 +3471,9 @@ body.dialogue .e-ask:last-child { display: none; }
     }
     // l'arbre d'un dialogue : les fils rangés une fois pour toutes, chaque réplique sous son identifiant complet
     function repArbre(npc) {
-      if (npc._arbre && npc._arbre.src === npc.dialogue) return npc._arbre;
-      var A = { src: npc.dialogue, tous: {}, suites: {}, themes: {}, oblige: {}, exclusif: {}, parent: {} };
+      var src = repSource(npc);
+      if (ARBRES[npc.id] && ARBRES[npc.id].src === src) return ARBRES[npc.id];
+      var A = { src: src, tous: {}, suites: {}, themes: {}, oblige: {}, exclusif: {}, parent: {} };
       (function ranger(liste, cle, theme) {
         A.suites[cle] = liste; A.themes[cle] = theme || '';
         liste.forEach(function (x) {
@@ -3485,10 +3487,120 @@ body.dialogue .e-ask:last-child { display: none; }
             ranger(o.suite, o._cle, o.theme || th);
           });
         });
-      })(npc.dialogue || [], '', '');
-      return (npc._arbre = A);
+      })(src, '', '');
+      return (ARBRES[npc.id] = A);
     }
     function repDe(npc, id) { return repArbre(npc).tous[id] || null; }
+    // le dernier rempart des répliques : une phrase qui nomme un savoir qu'on n'a pas (ses mots, au registre) ne se
+    // propose pas, d'où qu'elle vienne (écrite à la main, tirée d'un bouton, d'une voix intérieure)
+    function repTrahit(texte) {
+      var S = scene.savoirs; if (!S || !texte) return false;
+      var t = ' ' + normalize(tokens(String(texte))) + ' ';
+      return Object.keys(S).some(function (k) { var d = S[k]; return d && d.mots && !sait(k) && d.mots.test(t); });
+    }
+    // ----- tous les personnages en répliques -----
+    // Les répliques écrites (npc.dialogue) d'abord ; puis, pour tout personnage qui a des sujets :
+    // - chaque sujet proposable que les répliques écrites ne reprennent pas devient une réplique (mêmes gardes que
+    //   les anciens boutons de sujets : le registre, les mots entendus, les sujets épuisés) ;
+    // - un fil « Parlez-moi un peu de vous », tiré de sa fiche (origine, famille, métier, guerre, croyances, peurs) ;
+    // - « (Ne rien dire, et attendre.) » : il vous pose une question de sa fiche, vous répondez oui ou non.
+    // npc.sujetsAuto = false, npc.sansVous, npc.sansRelances : pour s'en passer.
+    var ARBRES = {}, SOURCES = {};
+    function aDialogue(npc) { return repSource(npc).length > 0; }
+    function repSource(npc) {
+      if (SOURCES[npc.id] && SOURCES[npc.id].d === npc.dialogue) return SOURCES[npc.id].l;
+      var l = (npc.dialogue || []).slice(), pris = {};
+      // (une réplique écrite qui reprend un sujet sans dire sa phrase prend celle de son bouton)
+      var chipDe = function (id) { var t = (npc.topics || []).filter(function (y) { return y.id === id; })[0]; return t && t.chip ? repDitChip(t.chip) : null; };
+      (function noter(liste) { liste.forEach(function (x) { if (x.sujet) { pris[x.sujet] = 1; if (!x.dit) x.dit = chipDe(x.sujet) || '« Parlons-en. »'; } if (x.suite) noter(x.suite); ['ok', 'ko', 'extreme', 'fumble'].forEach(function (k) { var o = x[k]; if (o && typeof o === 'object') { if (o.sujet) pris[o.sujet] = 1; if (o.suite) noter(o.suite); } }); }); })(l);
+      var aSujets = (npc.topics || []).length > 0, f0 = (scene.fiches || {})[npc.id], tPerso = null;
+      if (aSujets && npc.sujetsAuto !== false) (npc.topics || []).forEach(function (t) {
+        if (!t.chip || pris[t.id] || t.id === 'aurevoir') return;
+        if (/^(Lui|Elle|Eux)-mêmes?$/i.test(String(t.chip).trim()) && f0 && f0.moi && !npc.sansVous && !pris.lui && !pris.toimeme) { pris[t.id] = 1; tPerso = t; return; }
+        var dc = repDitChip(t.chip);
+        l.push({ id: 's_' + t.id, auto: true, toujours: true, sujet: t.id, dit: dc, ton: /^\(/.test(dc) ? 'geste' : undefined,
+          cond: function () { var st = npcState(npc.id); return (!t.cond || t.cond(api)) && exigences(t) && (!t.chipSait || exigences({ sait: t.chipSait })) && (!t.chipCond || t.chipCond(api)) && sujetOuvert(npc, t, st) && chipLu(npc, t) && !epuise(npc, t, st); } });
+      });
+      var f = (scene.fiches || {})[npc.id];
+      if (aSujets && !npc.sansVous && !(f && f.moi) && !pris.lui && (npc.topics || []).some(function (t) { return t.id === 'lui'; })) l.push({ id: '_vous', dit: '« Parlez-moi un peu de vous. »', sujet: 'lui' });
+      if (aSujets && f && f.moi && !npc.sansVous) {
+        var fil = REP_VOUS.filter(function (q) { return f.moi[q[0]]; }).slice(0, 5).map(function (q) {
+          return { id: q[0], ton: q[1], dit: q[2], r: (function (k) { return function () { var v = f.moi[k]; v = typeof v === 'function' ? v(api) : v; return Array.isArray(v) ? v[0] : v; }; })(q[0]) };
+        });
+        // (son sujet « lui », s'il en a un et que les répliques écrites ne le reprennent pas, ouvre le fil)
+        var tLui = tPerso || (!pris.lui && !pris.toimeme && (npc.topics || []).filter(function (t) { return t.id === 'lui' || (t.id === 'toimeme' && !t.chip); })[0]);
+        if (pris.lui || pris.toimeme) fil = [];
+        if (fil.length >= 2) l.push(tLui ? { id: '_vous', dit: '« Parlez-moi un peu de vous. »', theme: 'sa vie', sujet: tLui.id, suite: fil }
+          : { id: '_vous', dit: '« Parlez-moi un peu de vous. »', theme: 'sa vie',
+          r: function () { var v = f.moi.nom || f.moi.metier; v = typeof v === 'function' ? v(api) : v; return (Array.isArray(v) ? v[0] : v) || '…'; }, suite: fil });
+        else if (tLui) l.push({ id: '_vous', dit: '« Parlez-moi un peu de vous. »', sujet: tLui.id });
+      }
+      if (aSujets && f && f.relances && f.relances.length && !npc.sansRelances) f.relances.forEach(function (q, i) {
+        if (!q || !q.q) return;
+        l.push({ id: '_attendre' + i, ton: 'silence', dit: '(Ne rien dire, et attendre.)', apres: i ? '_attendre' + (i - 1) : null, r: q.q, exclusif: true, theme: 'sa question',
+          suite: [{ id: 'oui', ton: 'reagir', dit: '« Oui. »', r: q.oui || '…' }, { id: 'non', ton: 'reagir', dit: '« Non. »', r: q.non || '…' }] });
+      });
+      SOURCES[npc.id] = { d: npc.dialogue, l: l };
+      return l;
+    }
+    // les suites d'un sujet (« sur la table ») : celles qui ont leur bouton (chip), prises ou demandées
+    function repTable(npc) {
+      var st = npcState(npc.id), tb = st.table; if (!tb || s.turn - tb.turn > 1) return [];
+      var S = tb.suites, out = [];
+      Object.keys(S).forEach(function (k) {
+        var e = S[k]; if (k.charAt(0) === '_' || tb.pris[k] || !e || typeof e !== 'object' || !e.chip || !exigences(e)) return;
+        var it = e.prendre && (e.offre || !(e.demander || e.parler)) ? 'prendre' : (e.demander || e.parler) ? 'demander' : null;
+        if (!it) return;
+        out.push({ id: '_table:' + k + ':' + it, ton: it === 'prendre' ? 'reagir' : 'relancer', dit: repDitChip(e.chip) });
+      });
+      if (out.length && S._refus && Object.keys(S).some(function (k) { return S[k] && S[k].offre && !tb.pris[k]; })) out.push({ id: '_table:_refus:refuser', ton: 'reagir', dit: '« Non merci. »' });
+      return out;
+    }
+    // table: 'sujet.suite' — la réponse écrite d'une suite de sujet (t.suites), avec ses effets, sans la recopier
+    function repTableDe(npc, ref) {
+      var m = /^([^.]+)\.(.+)$/.exec(ref || ''), t = m && (npc.topics || []).filter(function (y) { return y.id === m[1]; })[0];
+      if (!t || !t.suites) return null;
+      var x = typeof t.suites === 'function' ? t.suites(api, 0) : t.suites, l = [].concat(x || []);
+      for (var i = 0; i < l.length; i++) if (l[i] && l[i][m[2]]) return { t: t, k: m[2], e: l[i][m[2]] };
+      return null;
+    }
+    function repSuiteEcrite(npc, ref) {
+      var T = repTableDe(npc, ref); if (!T) return;
+      var e = T.e, it = e.demander ? 'demander' : e.parler ? 'parler' : e.prendre ? 'prendre' : null; if (!it) return;
+      direSuite(npc, npcState(npc.id), 'table:' + T.t.id + ':' + T.k + ':' + it, e[it], parse(lex, '', scene.phrases));
+    }
+    function repJouerTable(npc, id, label) {
+      var st = npcState(npc.id), tb = st.table, m = /^_table:([^:]+):(\w+)$/.exec(id); if (!tb || !m) return;
+      var S = tb.suites, k = m[1], it = m[2], p = parse(lex, label || '', scene.phrases);
+      if (k === '_refus') { direSuite(npc, st, 'table:' + tb.sujet + ':_refus', S._refus, p); st.table = null; return; }
+      var e = S[k], rep = e && (e[it] || (it === 'demander' ? e.parler : null)); if (!rep) return;
+      direSuite(npc, st, 'table:' + tb.sujet + ':' + k + ':' + it, rep, p);
+      tb.pris[k] = true; tb.turn = s.turn;
+      if (e.suites && st.table === tb) st.table = { sujet: tb.sujet + '.' + k, suites: e.suites, turn: s.turn, pris: {} };
+    }
+    // les voix d'un personnage : les siennes, et ce que la Psychologie lit chez lui (fiche.psy), s'il n'en a pas d'autre
+    function voixDe(npc) {
+      var v = (npc.voix || []).slice(), f = (scene.fiches || {})[npc.id];
+      if (f && typeof f.psy === 'string' && f.psy && !v.some(function (x) { return x && x.comp === 'Psychologie'; }) && !npc.sansPsy)
+        v.push({ id: '_psy', comp: 'Psychologie', seuil: 55, dit: f.psy });
+      return v;
+    }
+    var REP_VOUS = [['origine', 'relancer', '« D’où êtes-vous, à l’origine ? »'], ['famille', 'compatir', '« Vous avez de la famille ? »'],
+      ['metier', 'relancer', '« Et votre métier, il vous plaît ? »'], ['guerre', 'douter', '« Vous avez fait la guerre ? »'],
+      ['loisirs', 'humour', '« Et quand vous ne travaillez pas ? »'], ['croit', 'confier', '« Vous croyez en quelque chose, vous ? »'],
+      ['peur', 'confier', '« Qu’est-ce qui vous fait peur ? »']];
+    // un bouton de sujet devient une réplique : une question se dit, un geste se fait, un nom s'aborde
+    function repDitChip(c) {
+      c = String(c).trim();
+      if (/[?»]\s*$/.test(c)) return /^«/.test(c) ? c : '« ' + c + ' »';
+      if (/^(Lui|Elle|Eux)-mêmes?$/i.test(c)) return '« Parlez-moi un peu de vous. »';
+      if (/^[A-ZÀ-Ýa-zà-ÿ]+(er|ir|re)\b/.test(c) && !/^(Le|La|Les|Leur|Notre|Votre|Pierre|Mère|Frère)\b/.test(c)) return '(' + c + '.)';
+      if (/^(Le|La|Les|L’|L'|Lui|Leur)\s?[a-zà-ÿ]+(er|ir|re)\b/.test(c)) return '(' + c + '.)';
+      var m;
+      if ((m = /^(Le|Les|La|L’|L')\s?(.*)$/.exec(c))) return '« Parlons ' + ({ 'Le': 'du ', 'Les': 'des ', 'La': 'de la ', 'L’': 'de l’', 'L\'': 'de l’' })[m[1]] + m[2] + '. »';
+      if ((m = /^(Un|Une|Des|Du|De|Ce|Cette|Ces|Ses|Son|Sa|Vos|Votre|Mon|Ma|Mes)\b(.*)$/.exec(c))) return '« Parlons de ' + m[1].toLowerCase() + m[2] + '. »';
+      return '« Parlons de ' + c + '. »';
+    }
     function repTexte(x, R) { return (x.redit && repRetente(x, R)) ? x.redit : x.dit; }
     // ce qui reste à dire dans un fil (rien, si le fil est exclusif et entamé)
     function repReste(npc, k, R) {
@@ -3529,7 +3641,7 @@ body.dialogue .e-ask:last-child { display: none; }
           nom = v.comp; niv = NIV_VOIX.filter(function (n) { return seuil <= n[0]; })[0][1];
         } else if (v.metier) nom = METIER_NOM[s.pc.profession] || 'Métier';
         else nom = v.nom || 'Intuition';
-        var t = val(v.dit); if (!t) return;
+        var t = val(v.dit); if (!t || repTrahit(t)) return; // (elle parlera quand on en saura assez)
         R.voix[cle] = 1;
         log({ t: 'voix', who: nom, niveau: niv, x: tokens(String(t)) });
         (v.ouvre || []).forEach(function (o) { R.ouvert[o] = 1; delete R.ferme[o]; });
@@ -3537,7 +3649,7 @@ body.dialogue .e-ask:last-child { display: none; }
         if (v.fait) v.fait(api);
       });
     }
-    function enDialogue() { var n = s.talk && scene.npcs[s.talk]; return !!(n && n.dialogue); }
+    function enDialogue() { var n = s.talk && scene.npcs[s.talk]; return !!(n && aDialogue(n)); }
     function val(v) { try { return typeof v === 'function' ? v(api) : v; } catch (e) { return null; } }
     function repVue(R, k) { var m = /^(.+):(ok|ko)$/.exec(k); return m ? R.issue[m[1]] === m[2] : !!R.dit[k]; }
     function repDispo(npc, x, R) {
@@ -3548,6 +3660,10 @@ body.dialogue .e-ask:last-child { display: none; }
       if (x.sauf && [].concat(x.sauf).some(function (k) { return repVue(R, k); })) return false;
       if (x.cond && !val(x.cond)) return false;
       if (!exigences(x)) return false;
+      if (repTrahit(val(repTexte(x, R)))) return false;
+      if (x.table) { var Tx = repTableDe(npc, x.table); if (!Tx || !exigences(Tx.e) || !exigences(Tx.t)) return false; }
+      // garde: true — une réplique qui reprend un sujet n'est proposée que quand le sujet pourrait l'être (sa condition, le registre)
+      if (x.sujet && x.garde !== false && !x.auto) { var tg = (npc.topics || []).filter(function (t) { return t.id === x.sujet; })[0]; if (!tg || (tg.cond && !tg.cond(api)) || !exigences(tg) || (tg.chipSait && !exigences({ sait: tg.chipSait })) || (tg.chipCond && !tg.chipCond(api)) || (tg.chip && !chipLu(npc, tg))) return false; }
       if (x.metier && [].concat(x.metier).indexOf(s.pc.profession) < 0) return false;
       if (x.comp && skillValue(x.comp) < (x.min || 15)) return false;
       return true;
@@ -3555,6 +3671,8 @@ body.dialogue .e-ask:last-child { display: none; }
     function repAdieu(npc) { return { id: '_partir', ton: 'partir', dit: npc.adieu || '« Je ne vous retiens pas davantage. »' }; }
     function repListe(npc) {
       var A = repArbre(npc), R = repEtat(npc.id);
+      // ce que le sujet qu'on vient d'aborder a mis sur la table (t.suites) : ses suites deviennent des répliques
+      if (R.table) { var tl = repTable(npc); if (tl.length) { tl.push({ id: '_autre', ton: 'autre', dit: '(Changer de sujet.)' }); return tl; } R.table = false; }
       // le fil en cours ; s'il n'y a plus rien à y dire, on remonte d'un cran
       while (R.fil && A.suites[R.fil]) {
         var f = repReste(npc, R.fil, R);
@@ -3562,29 +3680,48 @@ body.dialogue .e-ask:last-child { display: none; }
         R.fil = A.parent[R.fil] || null;
       }
       R.fil = null;
-      var l = (npc.dialogue || []).filter(function (x) { return repDispo(npc, x, R); });
+      var l = repSource(npc).filter(function (x) { return repDispo(npc, x, R); });
       // un jet blanc raté au fond d'un fil revient dans la liste, à la conversation suivante
       Object.keys(A.tous).forEach(function (k) { var x = A.tous[k]; if (x._dans && repRetente(x, R) && repDispo(npc, x, R)) l.push(x); });
-      if (!l.some(function (x) { return x.ton === 'partir'; })) l.push(repAdieu(npc));
-      return l;
+      var part = l.filter(function (x) { return x.ton === 'partir'; }), aut = l.filter(function (x) { return x.ton !== 'partir'; });
+      // l'ordre de la liste : les sujets qui comptent (ceux qui avaient un bouton, les jets, le métier), puis la conversation,
+      // puis « parlez-moi de vous » et le silence ; à rang égal, l'ordre écrit
+      var rang = function (x) {
+        if (x.id === '_vous' || /^_attendre/.test(x.id)) return 3;
+        if (x.auto || x.comp || x.jet || x.metier || x.ton === 'conflit' || x.ton === 'menacer' || x.important) return 0;
+        var tp = x.sujet && (npc.topics || []).filter(function (t) { return t.id === x.sujet; })[0];
+        return tp && tp.chip ? 0 : (x.dit && /^\(/.test(String(x.dit)) ? 1 : 2);
+      };
+      aut = aut.map(function (x, i) { return { x: x, r: rang(x), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (o) { return o.x; });
+      if (!part.length) part = [repAdieu(npc)];
+      // une liste trop longue pour un téléphone : les huit premières, et le reste derrière « Parler d'autre chose… »
+      if (aut.length > REP_MAX) {
+        if (R.plus) return aut.slice(REP_MAX - 1).concat([{ id: '_retour', ton: 'autre', dit: '(Revenir aux premiers sujets.)' }]);
+        return aut.slice(0, REP_MAX - 1).concat([{ id: '_plus', ton: 'autre', dit: '(Parler d’autre chose…)' }], part);
+      }
+      R.plus = false;
+      return aut.concat(part);
     }
+    var REP_MAX = 8;
     function repChance(x) {
       var v = skillValue(x.comp), d = x.diff === 'difficile' ? Math.floor(v / 2) : x.diff === 'extreme' ? Math.floor(v / 5) : v;
       return Math.max(1, Math.min(99, d));
     }
     function repliques() {
-      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return [];
+      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !aDialogue(npc) || s.pending) return [];
       var hum = s.flags['humeur:' + npc.id] || 0, R = repEtat(npc.id), liste = repListe(npc), fil = !!R.fil;
       return liste.map(function (x) {
         var tag = [];
         if (x.metier) tag.push(METIER_NOM[s.pc.profession] || 'Métier');
         if (x.comp && TON_NOM[x.ton] && x.ton !== 'question' && TON_NOM[x.ton] !== x.comp) tag.push(TON_NOM[x.ton]);
-        if (x.comp) {
+        var jx = x.jet && scene.checks[x.jet];
+        if (jx && !x.comp) { tag.push(jx.skill + ' · ' + repChance({ comp: jx.skill }) + ' %' + (SOCIAL[jx.skill] && hum > 0 ? ' · dé bonus' : SOCIAL[jx.skill] && hum < 0 ? ' · dé malus' : '')); }
+        else if (x.comp) {
           tag.push(x.comp + (DIFF_NOM[x.diff] ? ' ' + DIFF_NOM[x.diff] : '') + ' · ' + repChance(x) + ' %' + (SOCIAL[x.comp] && hum > 0 ? ' · dé bonus' : SOCIAL[x.comp] && hum < 0 ? ' · dé malus' : ''));
           if (x.rouge) tag.push('jet rouge'); else if (repRetente(x, R)) tag.push('nouvel essai');
         }
-        else if (!x.metier) tag.push(TON_NOM[x.ton] || (fil ? 'Répondre' : 'Question'));
-        var ton = x.comp ? (x.rouge ? 'rouge' : x.ton === 'conflit' || x.ton === 'menacer' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || (fil ? 'reagir' : 'question')));
+        else if (!x.metier && !jx) tag.push(TON_NOM[x.ton] || (fil ? 'Répondre' : 'Question'));
+        var ton = jx ? 'jet' : x.comp ? (x.rouge ? 'rouge' : x.ton === 'conflit' || x.ton === 'menacer' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || (fil ? 'reagir' : 'question')));
         var re = repRevient(npc, x, R);
         if (re) return { label: tokens(String(repTexteRetour(npc, x, re))), replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil };
         return { label: tokens(String(val(repTexte(x, R)) || '')), replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
@@ -3596,14 +3733,15 @@ body.dialogue .e-ask:last-child { display: none; }
       if (typeof o === 'string' || typeof o === 'function') o = { r: o };
       talkMode = 'raw';
       try {
+        if (o.apprend) apprendre(val(o.apprend)); // (ce que la réponse apprend est su dès qu'elle est dite)
         if (o.sujet) { talkMode = null; runTopic(npc, o.sujet, parse(lex, '', scene.phrases)); talkMode = 'raw'; }
+        else if (o.table) { talkMode = null; repSuiteEcrite(npc, o.table); talkMode = 'raw'; }
         else if (o.r) { var t = val(o.r); if (t) api.npc(npc.id, t); }
         if (o.recit) { var nar = val(o.recit); if (nar) api.say(nar); } // un temps de récit (pas « dit » : c'est la réplique du joueur)
         if (o.voix) repVoix(npc, o.voix, R);
         (o.ouvre || []).forEach(function (k) { R.ouvert[k] = 1; delete R.ferme[k]; });
         (o.ferme || []).forEach(function (k) { R.ferme[k] = 1; });
         if (o.humeur) repHumeur(npc.id, o.humeur);
-        if (o.apprend) apprendre(val(o.apprend));
         if (o.fait) o.fait(api);
         // il vous en veut : il ne vous recevra plus avant un moment (on peut toujours revenir plus tard)
         if (o.boude) { var stb = npcState(npc.id); stb.closedUntil = Math.max(stb.closedUntil || -1, s.min + o.boude); }
@@ -3611,15 +3749,20 @@ body.dialogue .e-ask:last-child { display: none; }
       if (o.fin && s.talk === npc.id) api.endTalk(o.fin === 'muet' ? false : undefined);
     }
     function repDire(id) {
-      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return false;
+      var npc = s.talk && scene.npcs[s.talk]; if (!npc || !aDialogue(npc) || s.pending) return false;
       var l = repListe(npc), x = l.filter(function (r) { return r.id === id; })[0];
+      repEtat(npc.id).table = false;
       if (!x) return false;
-      var R = repEtat(npc.id), re = repRevient(npc, x, R);
+      var R = repEtat(npc.id);
+      if (id === '_plus' || id === '_retour') { R.plus = id === '_plus'; finish(); return true; }
+      R.plus = false;
+      var re = repRevient(npc, x, R);
       // une réplique entre guillemets se dit (l'interface remet les guillemets) ; un geste entre parenthèses se fait
       var dx = tokens(String(re ? repTexteRetour(npc, x, re) : (val(repTexte(x, R)) || ''))).trim(), parle = /^«[^«»]*»$/.test(dx);
       log({ t: 'player', x: parle ? dx.replace(/^«\s*/, '').replace(/\s*»$/, '') : dx.replace(/^\((.*)\)$/, '$1'), said: parle }); s.turn++; s.tick = scene.talkTick || 1;
       if (id === '_partir') { R.fil = null; api.endTalk(); afterTurn(); finish(); return true; }
-      if (id === '_autre') { R.fil = null; afterTurn(); finish(); return true; }
+      if (id === '_autre') { R.fil = null; R.table = false; afterTurn(); finish(); return true; }
+      if (/^_table:/.test(id)) { talkMode = null; repJouerTable(npc, id, dx); var stT = npcState(npc.id); R.table = !!(stT.table && stT.table.turn === s.turn); afterTurn(); finish(); return true; }
       if (re) { R.fil = re; afterTurn(); finish(); return true; } // on reprend le fil là où on l'avait laissé
       R.dit[id] = (R.dit[id] || 0) + 1;
       if (x.humeur) repHumeur(npc.id, x.humeur);
@@ -3635,10 +3778,11 @@ body.dialogue .e-ask:last-child { display: none; }
     function repFil(npc, x, o, R) {
       if (s.talk !== npc.id) { R.fil = null; return; }
       var A = repArbre(npc), d = (o && typeof o === 'object' && o.suite) ? o._cle : (x.suite ? x.id : null);
+      var stF = npcState(npc.id); R.table = !d && !!(stF.table && stF.table.turn === s.turn) && repTable(npc).length > 0; // un sujet qui pose ses suites
       if (d) { R.fil = d; R.ouvreFil[x.id] = d; }            // on descend dans le fil qu'elle ouvre
       else if (x.clot) R.fil = null;                         // retour à la liste
       else { var K = x._dans || null; R.fil = K && A.exclusif[K] ? (A.parent[K] || null) : K; } // on reste (repListe remontera)
-      repVoix(npc, npc.voix, R);
+      repVoix(npc, voixDe(npc), R);
     }
     function repResolve(r) {
       var j = s.repJet; s.repJet = null; if (!j) return;
@@ -3776,9 +3920,9 @@ body.dialogue .e-ask:last-child { display: none; }
       suggestionsParole: function (n, mode) { return s.talk ? suggestionsParole(n, mode) : []; },
       repliques: function () { return repliques(); },
       enDialogue: function () { return enDialogue(); },
-      filTheme: function () { var n = s.talk && scene.npcs[s.talk]; if (!n || !n.dialogue) return ''; var R = repEtat(n.id); return R.fil ? (repArbre(n).themes[R.fil] || 'ce sujet') : ''; },
-      repDe: function (npcId, id) { var n = scene.npcs[npcId]; return n && n.dialogue ? repDe(n, id) : null; },
-      repArbre: function (npcId) { var n = scene.npcs[npcId]; return n && n.dialogue ? repArbre(n) : null; },
+      filTheme: function () { var n = s.talk && scene.npcs[s.talk]; if (!n || !aDialogue(n)) return ''; var R = repEtat(n.id); return R.fil ? (repArbre(n).themes[R.fil] || 'ce sujet') : ''; },
+      repDe: function (npcId, id) { var n = scene.npcs[npcId]; return n && aDialogue(n) ? repDe(n, id) : null; },
+      repArbre: function (npcId) { var n = scene.npcs[npcId]; return n && aDialogue(n) ? repArbre(n) : null; },
       reflexionPossible: function () { return !s.talk && !s.pending && !(s.flags.jidee !== undefined && s.min - s.flags.jidee < 180); },
       clock: function () { return fmtTime(s.min); },
       where: function () { return scene.where ? scene.where(s.min, s) : ''; },
@@ -6510,7 +6654,7 @@ body.dialogue .e-ask:last-child { display: none; }
       nudges: [
         { at: 4, cond: function (api) { return !api.flag('presse1') && presse(api.s.min) >= 3; }, run: function (api) { api.event('Le garçon d’étage frappe. « Les journaux de {m}, sous la porte. Une sale histoire en première page, si je puis me permettre. »'); } },
         { at: 8, cond: function (api) { return api.has('QUETE') && !api.item(BILLETS); }, run: function (api) { api.event('Vous repensez à la voix brisée de Smith : « Allez vite. » La réception peut réserver vos billets chez Cook.'); } },
-        { at: 3, cond: function (api) { return api.has('QUETE') && !api.flag('carteMusee'); }, run: function (api) { api.event('Le simulacre, les rouleaux, Fenalik, Gremanci… La salle de lecture du British Museum n’est qu’à dix minutes à pied. S’il existe une trace écrite de tout cela, c’est là.'); } }
+        { at: 3, cond: function (api) { return api.has('QUETE') && api.sait('PISTES') && !api.flag('carteMusee'); }, run: function (api) { api.event('Le simulacre, les rouleaux, Fenalik, Gremanci… La salle de lecture du British Museum n’est qu’à dix minutes à pied. S’il existe une trace écrite de tout cela, c’est là.'); } }
       ],
       ambient: ['Le radiateur cogne trois fois, puis se tait.', 'Dans le couloir, une valise roule sur le tapis.', 'Une corne de brume, très loin, sur la Tamise.'],
       actions: [
@@ -11611,8 +11755,8 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
       r: '« Des couches ! » Il vous montre du doigt, enchanté. « C’est exactement cela, et personne ici ne le comprendra. Vous verrez tout à l’heure. »' },
     { id: 'm_avocat', cond: avant, metier: 'avocat', dit: '« Vous savez que la moitié de cette salle rêve de vous voir trébucher, Julius ? »',
       r: '« La moitié ? Vous êtes généreux. » Il lisse ses moustaches. « Plaidez pour moi s’ils me lapident, mon {ami}. Ce sera votre plus belle affaire. »' },
-    { id: 'm_detective', cond: avant, metier: 'detective', dit: '« Trois messieurs vous regardent depuis tout à l’heure. Vous les connaissez ? »',
-      r: '« Trois ? Moi qui croyais en avoir quarante. » Il ne se retourne pas, et c’est peut-être ce qui vous frappe le plus.' },
+    { id: 'm_detective', cond: avant, metier: 'detective', dit: '« Il y a là-bas des messieurs qui ne vous quittent pas des yeux. Vous les connaissez ? »',
+      r: '« Seulement ceux-là ? Moi qui croyais en avoir quarante. » Il ne se retourne pas, et c’est peut-être ce qui vous frappe le plus.' },
     { id: 'm_dilettante', cond: avant, metier: 'dilettante', dit: '« Si vous m’ennuyez ce soir, Julius, je vous le ferai payer en champagne. »',
       r: '« M’ennuyer ? Ce soir, on va s’accrocher aux nappes. » Il vous fait signe de vous pencher. « Asseyez-vous près de la porte, au cas où il faudrait fuir. »' },
     { id: 'm_ecrivain', cond: avant, metier: 'ecrivain', dit: '« Vous me donnerez de quoi écrire, ce soir ? »',
@@ -11958,6 +12102,315 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     { id: 'm_antiquaire', metier: 'antiquaire', ton: 'flatter', dit: '« Ce comptoir, c’est de l’acajou de Cuba, n’est-ce pas ? »',
       r: '« Vous avez l’œil, {m} ! Personne ne le remarque jamais. » Il le caresse du plat de la main, comme un chat.', humeur: 1 }
   ];
+
+  // ================================================================ le reste de Londres
+  var sait = function (k) { return function (api) { return api.sait(k); }; };
+  var pasSu = function (k) { return function (api) { return !api.sait(k); }; };
+
+  // ---------------------------------------------------------------- le sergent Rigby, brigade des incendies
+  L.npcs.rigby.adieu = '« Merci, sergent. »';
+  L.npcs.rigby.dialogue = [
+    { id: 'incendie', garde: true, sujet: 'incendie', theme: 'l’incendie', suite: [
+      { id: 'essence', ton: 'relancer', dit: '« De l’essence ? Dans une bibliothèque ? »',
+        r: '« Des bidons entiers, {m}. On l’a versée sur les rayonnages, rangée par rangée, comme on arrose un jardin. Celui qui a fait ça avait tout son temps, et il savait ce qu’il voulait voir brûler. »',
+        voix: [{ comp: 'Psychologie', seuil: 50, dit: 'Il dit « celui qui a fait ça » avec une sorte de respect. Le respect d’un artisan pour un autre.' }] },
+      { id: 'corps', ton: 'douter', dit: '« Pas de corps… Vous en êtes sûr ? »',
+        r: '« Les cendres ne mentent pas, {m}. Un homme qui brûle laisse des os, des dents, une alliance. Là, rien. Le professeur n’était pas dans la maison quand elle a pris feu. » Il hésite. « Ou alors on l’avait emporté avant. »' },
+      { id: 'ouvriers', ton: 'relancer', dit: '« Et les ouvriers, sur l’échafaudage ? »', sujet: 'incendie' }
+    ] },
+    { id: 'beddows', garde: true, sujet: 'beddows', theme: 'le domestique', suite: [
+      { id: 'moitie', ton: 'douter', dit: '« Vous n’y croyez qu’à moitié. Pourquoi ? »',
+        r: '« Trente et un ans de service, {m}. Un domestique qui veut voler son maître le fait la première année, pas la trente et unième. Et on ne met pas le feu à une maison qu’on a cirée pendant trente ans. » Il tapote son crayon. « Mais un témoin est un témoin. »' },
+      { id: 'trouver', ton: 'affirmer', dit: '« Je le connais. Je peux vous aider à le retrouver. »',
+        r: '« Alors trouvez-le avant les autres, {m}. Les autres ne lui laisseront pas le temps de s’expliquer. »', humeur: 1 }
+    ] },
+    { id: 'cocher', garde: true, sujet: 'cocher' },
+    { id: 'chelsea', sait: ['MEURTRES', 'INCENDIE'], dit: '« Les trois morts du Chelsea Arms, et maintenant cet incendie. Vous ne voyez pas de lien ? »', sujet: 'makryat' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous toussez comme un mineur, sergent. »',
+      r: '« Vingt-cinq ans de fumée, docteur. Mes poumons ont la couleur de ma moustache. » Il tousse encore, ravi qu’on s’en soucie.', humeur: 1 },
+    { id: 'm_journaliste', metier: 'journaliste', sait: ['INCENDIE'], ton: 'ruse', dit: '« Le Courier aimerait votre avis sur l’incendie, sergent. Officieusement. »',
+      r: '« Officieusement ? Écrivez « feu de cheminée, enquête en cours ». Et si je lis « essence » dans votre canard, je saurai d’où ça vient. »' },
+    { id: 'm_antiquaire', metier: 'antiquaire', sait: ['INCENDIE'], dit: '« Il y avait des pièces de grande valeur, dans cette bibliothèque. »',
+      r: '« Il y en avait. Il n’y en a plus. » Il réfléchit. « Drôle de chose : les vitrines étaient fermées à clé, et les clés n’étaient pas dans les serrures. Le domestique savait ce qu’elles contenaient. Lui seul. »',
+      voix: [{ comp: 'Évaluation', seuil: 50, dit: 'Des vitrines fermées, les clés envolées. On emporte d’abord ce qui compte ; on brûle ensuite le reste, pour qu’on ne sache jamais ce qui manque.' }] },
+    { id: 'piquer', ton: 'conflit', humeur: -1, sait: ['INCENDIE'], dit: '« Trois jours, et toujours pas de coupable, sergent ? »',
+      r: '« J’ai un coupable, {m} : le feu. Pour le reste, je préfère un innocent libre qu’un domestique pendu à tort. » Il retourne à ses rapports.' }
+  ];
+
+  // ---------------------------------------------------------------- Mustapha Köprülü, à l'ambassade
+  L.npcs.mustapha.adieu = '« Merci de m’avoir reçu{e}. »';
+  L.npcs.mustapha.dialogue = [
+    { id: 'makryat', garde: true, toujours: true, jet: 'persuasion_mustapha', ton: 'question',
+      cond: function (api) { return !api.has('AGE') && api.flag('persMus') !== jour(api); },
+      dit: '« Le dossier Makryat, monsieur l’attaché. J’ai besoin de savoir qui il est vraiment. »', redit: '« Le dossier Makryat. Je reviens vous le demander, monsieur l’attaché. »', sujet: 'makryat' },
+    { id: 'cafe', garde: true, jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
+      dit: '« Constantinople me manque, vous savez. Le Bosphore, le soir, et ce café qu’on boit debout. »', sujet: 'cafe' },
+    { id: 'presse', dit: '« Nos journaux ne vous ménagent pas, cette semaine. »', sujet: 'presse', theme: 'les journaux', suite: [
+      { id: 'republique', ton: 'relancer', dit: '« On se bat chez vous, dites-vous ? »',
+        r: '« Un général d’Ankara a chassé le sultan, {m}. Nous aurons une république avant l’été. Vos journaux préfèrent parler de passeports. C’est plus facile à comprendre. »' },
+      { id: 'excuser', ton: 'compatir', dit: '« Je suis désolé{e} pour ce qu’ils écrivent. Ils ne savent rien. »',
+        r: 'Il incline la tête, surpris. « Vous êtes le premier Anglais à me dire cela, cette semaine. » Un temps. « Le premier Anglais tout court. »', humeur: 1 }
+    ] },
+    { id: 'mosquee', sait: ['MOSQUEE'], dit: '« Que savez-vous de la Mosquée Maudite ? »', sujet: 'mosquee', theme: 'la Mosquée Maudite', suite: [
+      { id: 'chiens', ton: 'relancer', dit: '« Les chiens n’y entrent pas ? »',
+        r: '« Les chiens de Stamboul entrent partout, {m}, même dans les cafés. Pas là. Ils s’arrêtent au coin de la rue, et ils grondent. C’est une histoire, je vous dis. » Il ne sourit plus du tout.' }
+    ] },
+    { id: 'deuil', ton: 'compatir', cond: function (api) { return api.has('AGE') || api.has('DOSSIERS'); }, dit: '« Cette affaire vous touche plus que vous ne le dites. »',
+      r: 'Il regarde la fenêtre, la pluie, longtemps. « Mon frère est mort à Gallipoli, {m}, en tirant sur des Anglais qui tiraient sur lui. Ici, je souris à des Anglais toute la journée. Il faut bien que quelque chose me touche. »' },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'conflit', humeur: -1, dit: '« Le Courier se demande si la Turquie vend vraiment ses passeports. »',
+      r: '« Le Courier peut se le demander longtemps. » Sa politesse se referme comme un éventail. « Je vous raccompagne ? »' },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« Un antiquaire de Constantinople, établi à Islington… Le métier voyage bien. »',
+      r: '« Les antiquités voyagent, {m}. Les antiquaires suivent. » Il esquisse un sourire. « Chez nous, on dit qu’un bon antiquaire vend le passé, et qu’un mauvais le rachète. »' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous dormez mal, monsieur Köprülü. Ça se voit. »',
+      r: '« Le brouillard, docteur. Et le café. » Il repose sa tasse. « Et les lettres de mon ministère, qui me demandent chaque matin pourquoi un nom turc est en première page du Times. »' }
+  ];
+
+  // ---------------------------------------------------------------- le buraliste d'Islington
+  L.npcs.voisin.adieu = '« Merci, monsieur. »';
+  L.npcs.voisin.dialogue = [
+    { id: 'police', ton: 'reagir', dit: '« Non, je ne suis pas de la police. Rassurez-vous. »',
+      r: '« Tant mieux. Ils sont venus trois fois, ils ont acheté deux paquets de Woodbine en tout. » Il s’essuie les mains sur son gilet. « Alors, qu’est-ce qu’on vous sert ? »', humeur: 1 },
+    { id: 'vieux', garde: true, sujet: 'vieux', theme: 'le vieux Turc', suite: [
+      { id: 'encore', ton: 'relancer', dit: '« Et avant qu’il ferme ? Quelque chose d’inhabituel ? »', sujet: 'vieux' },
+      { id: 'photos', ton: 'douter', sait: ['MEURTRES'], dit: '« Les trois morts des journaux, ce n’était pas lui ? »', sujet: 'photos' },
+      { id: 'cle', ton: 'relancer', dit: '« Il vous laissait sa clé, quand il partait ? »', sujet: 'cle' }
+    ] },
+    { id: 'client', garde: true, sujet: 'client' },
+    { id: 'tabac', ton: 'geste', cond: function (api) { return (api.s.money || 0) >= 0.05 && !api.flag('tabacVoisin'); },
+      dit: '(Acheter un paquet de tabac, et laisser la monnaie.) « Gardez tout. »',
+      r: 'Il empoche la monnaie sans compter. « Vous êtes un vrai client, vous. Pas comme les autres. »', humeur: 1,
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('tabacVoisin', true); api.topic('voisin', 'client'); } },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« J’ai connu sa boutique. De belles pièces, pour un quartier pareil. »',
+      r: '« De belles pièces, et jamais un client. Je me suis toujours demandé comment il payait son loyer. » Il baisse la voix. « Il payait en or. Des souverains de la reine Victoria, tout neufs. »',
+      voix: [{ comp: 'Évaluation', seuil: 55, dit: 'Des souverains de Victoria, tout neufs, en 1923 : des pièces gardées dans un coffre depuis trente ans. Ou rapportées d’un endroit où le temps ne les a pas touchées.' }] }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Atkins, la logeuse de Stoke Newington
+  L.npcs.atkins.adieu = '« Merci, Mrs Atkins. »';
+  L.npcs.atkins.dialogue = [
+    { id: 'payer', garde: true, sujet: 'payer', ton: 'geste', dit: '(Lui donner six pence.) « Pour voir la chambre. »' },
+    { id: 'soir', garde: true, sujet: 'soir', theme: 'le soir de la disparition', suite: [
+      { id: 'bruit', ton: 'relancer', dit: '« Vous n’avez rien entendu ? Pas un bruit ? »', sujet: 'soir' },
+      { id: 'peur', ton: 'compatir', dit: '« Vous dormez encore, la nuit ? »',
+        r: 'Elle cesse de sourire. « Pas beaucoup, mon chou. Des fois, j’entends un train. Un petit train, là-haut, qui tourne. Et il n’y a plus de train là-haut. La police l’a emporté. »',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: 'Pour la première fois, elle ne joue pas. Elle a peur, et elle a honte d’avoir peur.' }] }
+    ] },
+    { id: 'lui', dit: '« Comment était-il, Mr Stanley ? »', sujet: 'lui', theme: 'Mr Stanley', suite: [
+      { id: 'photo', ton: 'geste', dit: '(Lui demander si vous pouvez garder la photographie.)',
+        r: '« Gardez-la, mon chou. J’en ai une autre. Si vous le retrouvez, dites-lui que sa chambre l’attend. Payée jusqu’à la fin du mois. »' }
+    ] },
+    { id: 'maquette', garde: true, sujet: 'maquette' },
+    { id: 'police', garde: true, sujet: 'police', theme: 'la police', suite: [
+      { id: 'poste', ton: 'relancer', dit: '« Le poste est loin ? »',
+        r: '« Au coin de Church Street, mon chou. Demandez le sergent, il est gentil. Bête, mais gentil. »' }
+    ] },
+    { id: 'vane', garde: true, sujet: 'vane', theme: 'la médium', suite: [
+      { id: 'wagon', ton: 'relancer', dit: '« Un de ses petits wagons ? »',
+        r: '« Un petit wagon de troisième classe, peint à la main. Elle l’a posé sur sa table, et elle a dit qu’il tremblait. Il tremblait, mon chou. Je l’ai vu. »' },
+      { id: 'escroc', ton: 'douter', dit: '« Une guinée pour ça ? Elle vous a roulée, Mrs Atkins. »',
+        r: '« Peut-être bien. » Elle hausse les épaules. « Mais elle a dit qu’il était heureux. Personne d’autre ne me l’a dit. »' }
+    ] },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'flatter', dit: '« Une photo de vous devant la chambre, pour le Courier ? »',
+      r: 'Elle se recoiffe aussitôt, bigoudis compris. « Mon profil gauche, mon chou. Et écrivez bien Atkins avec un s. Les gens viendront de Brighton. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- le sergent de Stoke Newington
+  L.npcs.sergent.adieu = '« Merci, sergent Hobbs. »';
+  L.npcs.sergent.dialogue = [
+    { id: 'stanley', garde: true, sujet: 'stanley', theme: 'Henry Stanley', suite: [
+      { id: 'fenetre', ton: 'douter', dit: '« Par la fenêtre ? Au deuxième étage, en pleine nuit ? »',
+        r: '« Les gens font des choses étonnantes quand ils ont des dettes, {m}. » Il ne vous regarde pas. « J’ai vu un homme sortir par une lucarne pour échapper à sa belle-mère. »',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: 'Il sait que c’est absurde. Mais l’autre explication, il ne veut même pas la regarder en face.' }] },
+      { id: 'suie', ton: 'relancer', dit: '« Et la suie, au plafond ? »',
+        r: '« Un réchaud, sans doute. Ou le train électrique. » Il tire sur sa moustache. « Le rapport dit « court-circuit ». Le rapport, c’est moi qui l’ai écrit. »' }
+    ] },
+    { id: 'credit', garde: true, sujet: 'credit', jet: 'credit_sergent', dit: '« Sergent, entre gens sérieux : le train, et ce qu’on a trouvé dans la chambre. »' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous avez vu des restes, sergent ? En tant que médecin, ça m’intéresserait. »',
+      r: '« Des restes ? » Il blêmit. « Un peu de cendre grasse sur le tapis, docteur, et une odeur de rôti. Je ne mange plus de rôti. »' }
+  ];
+
+  // ---------------------------------------------------------------- Arthur Butter, de l'Association des amis du rail
+  L.npcs.butter.adieu = '« Merci de votre accueil, Mr Butter. »';
+  L.npcs.butter.dialogue = [
+    { id: 'stanley', garde: true, sujet: 'stanley', theme: 'Henry Stanley', suite: [
+      { id: 'histoire', ton: 'relancer', dit: '« Pas beaucoup de mémoire pour l’histoire ? »',
+        r: '« Il achetait ce qui était beau, {m}, sans demander d’où ça venait. Un collectionneur doit toujours demander d’où ça vient. Toujours. »' }
+    ] },
+    { id: 'maquette', garde: true, sujet: 'maquette', theme: 'la maquette', suite: [
+      { id: 'quatrevingtdixsept', ton: 'relancer', dit: '« L’express de 97 ? Racontez-moi. »', sujet: 'maquette' },
+      { id: 'debarrasser', ton: 'douter', dit: '« Vous avez hâte de vous en débarrasser, on dirait. »',
+        r: 'Il rit, un peu trop fort. « Moi ? Pas du tout. » Puis, plus bas : « La nuit, à la cave, on l’entend. Un petit roulement, comme un train au loin. Ma femme dit que ce sont les canalisations. »',
+        voix: [{ comp: 'Écouter', seuil: 45, dit: 'Là, sous vos pieds. Très faible. Un roulement régulier, ta-tam, ta-tam, qui s’arrête dès que vous retenez votre souffle.' }] }
+    ] },
+    { id: 'emprunt', garde: true, sujet: 'emprunt', jet: 'credit_butter', dit: '« Vous me la prêteriez, cette maquette ? J’en prendrai le plus grand soin. »' },
+    { id: 'voyage', garde: true, sujet: 'voyage' },
+    { id: 'diner', garde: true, sujet: 'diner', theme: 'le dîner', suite: [
+      { id: 'exception', ton: 'relancer', dit: '« Une circonstance exceptionnelle ? »',
+        r: '« Rapportez-moi des nouvelles de Stanley, {m}, et vous dînerez à ma droite. C’est le mieux que je puisse offrir. »' }
+    ] },
+    { id: 'gravures', ton: 'flatter', dit: '« Quelle collection de gravures ! C’est une Stephenson, là, au-dessus de la cheminée ? »',
+      r: '« La Rocket de 1829 ! » Il rayonne. « Vous êtes le premier visiteur en dix ans à la reconnaître. Asseyez-vous, je vous en prie. Un sherry ? »', humeur: 1 },
+    { id: 'm_antiquaire', metier: 'antiquaire', dit: '« Une livre pour une telle pièce ? Vous avez fait une affaire, ou on vous l’a refilée. »',
+      r: '« On me l’a refilée, {m}, vous avez l’œil. » Il soupire. « Stanley l’avait payée une livre à un antiquaire d’Islington, qui avait l’air pressé qu’elle s’en aille. Personne ne vend une pièce pareille une livre. Personne d’honnête. »' }
+  ];
+
+  // ---------------------------------------------------------------- Randolph Alexis, dans le train de 1897
+  L.npcs.alexis.adieu = '« Excusez-moi. »';
+  L.npcs.alexis.dialogue = [
+    { id: 'lui', garde: true, sujet: 'lui', theme: 'son histoire', suite: [
+      { id: 'ennemis', ton: 'relancer', dit: '« Fuir vos ennemis ? Quels ennemis ? »',
+        r: '« Des hommes qui voulaient ce que j’avais trouvé. Ils doivent être morts, depuis. Tout le monde meurt, dehors. Ici, c’est plus économique. »' },
+      { id: 'porte', ton: 'relancer', dit: '« Une porte dans la cloison ? Comment ? »', sujet: 'lui' },
+      { id: 'mentir', ton: 'douter', dit: '« Vous mentez, Alexis. Pas tout le temps, mais vous mentez. »',
+        r: 'Il sourit, de toutes ses dents. « Tout le monde ment, très cher. Moi, j’ai eu vingt-cinq ans pour m’entraîner. »', humeur: -1 }
+    ] },
+    { id: 'temps', dit: '« Depuis combien de temps êtes-vous ici ? »', sujet: 'temps', theme: 'le temps', suite: [
+      { id: 'corriger', ton: 'affirmer', dit: '« Nous sommes en 1923, Alexis. »',
+        r: 'Il cesse de sourire. Il regarde les traits du plafond, longtemps. « Alors j’ai mal compté. » Sa voix est très calme. « Alors j’ai beaucoup dormi. »',
+        voix: [{ comp: 'Psychologie', seuil: 50, dit: 'Il le savait. Il voulait seulement vous l’entendre dire.' }] },
+      { id: 'taire', ton: 'silence', dit: '(Ne pas le corriger.)', recit: 'Vous laissez l’année 1911 flotter dans le wagon, avec la poussière.' }
+    ] },
+    { id: 'plan', garde: true, sujet: 'plan' },
+    { id: 'morts', dit: '« Et ces… choses, dehors ? »', sujet: 'morts', theme: 'les morts', suite: [
+      { id: 'vouloir', ton: 'relancer', dit: '« Ce que j’ai ? »',
+        r: '« Votre chaleur, votre poids, votre place dans le monde. Ils sont partis sans bagages, voyez-vous. Ils voudraient bien les vôtres. »' }
+    ] },
+    { id: 'albert', ton: 'douter', dit: '« D’autres voyageurs sont passés par ici ? »', sujet: 'albert' },
+    { id: 'psy', garde: true, sujet: 'psy', jet: 'psy_alexis', ton: 'silence', dit: '(L’observer, sans rien dire.)' }
+  ];
+
+  // ---------------------------------------------------------------- Henry Stanley, dans le train de 1897
+  L.npcs.stanley.adieu = '« Je reviens, Henry. Je vous le promets. »';
+  L.npcs.stanley.dialogue = [
+    { id: 'histoire', garde: true, sujet: 'histoire', theme: 'ce qui lui est arrivé', suite: [
+      { id: 'calmer', ton: 'compatir', dit: '« Calmez-vous, Henry. Vous êtes vivant. Nous allons sortir d’ici. »',
+        r: 'Il serre vos mains si fort qu’elles vous font mal. « Vous promettez ? Personne ne sort d’ici. Personne. Les autres disaient ça aussi, au début. »', humeur: 1 },
+      { id: 'butter', ton: 'relancer', dit: '« Mr Butter s’inquiète pour vous. Mrs Atkins aussi. »',
+        r: '« Arthur ? » Il rit, en pleurant. « Le brave Arthur. Il m’avait dit de me méfier des affaires trop belles. Une livre, pour une merveille pareille ! Dites-lui qu’il avait raison. Dites-lui que ce n’est pas sa faute. »' }
+    ] },
+    { id: 'alexis', dit: '« Et Alexis ? Vous lui faites confiance ? »', sujet: 'alexis', theme: 'Alexis', suite: [
+      { id: 'gigot', ton: 'relancer', dit: '« Comme un gigot ? »',
+        r: '« Il compte, la nuit. Les passagers, les places, les rations. Il dit qu’il faut toujours prévoir. » Il frissonne. « Prévoir quoi ? »' }
+    ] },
+    { id: 'trains', ton: 'humour', dit: '« Vous aimez toujours les trains, Henry ? »', sujet: 'trains' }
+  ];
+
+  // ---------------------------------------------------------------- le conservateur du British Museum
+  L.npcs.bibliothecaire.adieu = '« Merci. Je vous laisse à vos livres. »';
+  L.npcs.bibliothecaire.dialogue = [
+    { id: 'carte', garde: true, sujet: 'carte' },
+    { id: 'chut', ton: 'humour', dit: '(À voix très basse.) « Pardon. On m’a dit que les livres ici écoutent aux portes. »',
+      r: 'Le lorgnon tremble. Est-ce un sourire ? « Les livres, non. Moi, oui. » Il vous fait signe d’approcher.', humeur: 1 },
+    { id: 'smith', dit: '« Le professeur Smith venait souvent travailler ici ? »',
+      r: '« Le mardi et le jeudi, place 14, toujours la même. Il rendait ses livres à l’heure et ne cornait jamais les pages. » Une pause. « Ces derniers mois, il demandait des ouvrages en turc ancien. Et il prenait des notes dans un petit carnet noir, qu’il ne quittait pas. »' },
+    { id: 'm_professeur', metier: ['professeur', 'archeologue', 'antiquaire'], dit: '« Je suis un habitué de la salle de lecture, vous savez. »',
+      r: 'Il vous détaille, puis consulte son registre. « En effet. » Le ton se réchauffe d’un degré. « Vous connaissez donc le règlement. Et le règlement vous connaît. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- l'agent de faction et le laitier, à St John's Wood
+  L.npcs.agentsj.adieu = '« Bon courage, agent. »';
+  L.npcs.agentsj.dialogue = [
+    { id: 'proprio', ton: 'confier', dit: '« Je connaissais le propriétaire. C’est un ami. »',
+      r: '« Ah. » Il ôte son casque, gêné, le remet. « Désolé, {m}. Vraiment. On espère tous qu’il est quelque part, au chaud. »', humeur: 1 },
+    { id: 'feu', garde: true, sujet: 'feu', theme: 'l’incendie', suite: [
+      { id: 'rigby', ton: 'relancer', dit: '« Qui s’occupe de l’enquête ? »', sujet: 'feu' }
+    ] },
+    { id: 'beddows', garde: true, sujet: 'beddows', theme: 'le domestique', suite: [
+      { id: 'traces', ton: 'relancer', dit: '« Et ce laitier dont on parle ? »', sujet: 'beddows' }
+    ] },
+    { id: 'fouiller', garde: true, sujet: 'fouiller', ton: 'question', dit: '« Je pourrais jeter un œil aux ruines ? Deux minutes. »' },
+    { id: 'the', ton: 'geste', cond: function (api) { return !api.flag('agentLaisse') && (api.s.money || 0) >= 0.05; },
+      dit: '(Lui rapporter un thé brûlant de la cabane du cocher, au coin de la rue.)',
+      r: 'Il prend le gobelet à deux mains, comme une relique. « Vous êtes un saint, {m}. » Il regarde à droite, à gauche. « Deux minutes, alors. Je n’ai rien vu. »',
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('agentLaisse', true); } }
+  ];
+  L.npcs.laitier.adieu = '« Merci. Bonne tournée. »';
+  L.npcs.laitier.dialogue = [
+    { id: 'vu', garde: true, sujet: 'vu', theme: 'cette nuit-là', suite: [
+      { id: 'ensuite', ton: 'relancer', dit: '« Et ensuite ? »', sujet: 'vu' },
+      { id: 'visage', ton: 'relancer', dit: '« Vous avez vu son visage ? »', sujet: 'visage',
+        voix: [{ comp: 'Psychologie', seuil: 45, dit: '« Les souliers d’un autre. » Il ne cherche pas l’effet. Il a vraiment vu un homme mal à l’aise dans son propre corps.' }] },
+      { id: 'cocher', ton: 'relancer', dit: '« Le cocher, vous le reconnaîtriez ? »', sujet: 'vu' }
+    ] },
+    { id: 'pinte', ton: 'geste', sait: ['FUYARD'], cond: function (api) { return (api.s.money || 0) >= 0.05 && !api.flag('pinteLaitier'); },
+      dit: '(Lui offrir de quoi se payer une pinte.) « Pour la peine. »',
+      r: '« Ça, c’est parlé. » Il empoche la pièce. « Vous savez quoi ? Le fardeau, sur son épaule… ça bougeait. Un peu. Je l’ai dit à personne, on m’aurait pris pour un ivrogne. »',
+      fait: function (api) { if (api.pay) api.pay(0.05); api.flag('pinteLaitier', true); } }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Pike, à la morgue du Daily Courier
+  L.npcs.pike.adieu = '« Merci, Mrs Pike. »';
+  L.npcs.pike.dialogue = [
+    { id: 'admirer', ton: 'flatter', dit: '« Quel ordre, Mrs Pike. On pourrait retrouver une virgule de 1850, ici. »',
+      r: '« De 1832, {m}. Avant, c’était un capharnaüm. » Elle se redresse d’un centimètre. « Que cherchez-vous ? Je vous le trouve en dix minutes. »', humeur: 1 },
+    { id: 'aide', dit: '« Comment marche votre classement ? »', sujet: 'aide' },
+    { id: 'alexis', garde: true, sujet: 'alexis' },
+    { id: 'makryat', garde: true, sujet: 'makryat' },
+    { id: 'stanley', garde: true, sujet: 'stanley' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur Smith', suite: [
+      { id: 'vane', ton: 'relancer', dit: '« Les médiums qu’il a démasqués, vous avez leurs dossiers ? »', sujet: 'vane' }
+    ] },
+    { id: 'm_journaliste', metier: 'journaliste', ton: 'humour', dit: '« Promis, Mrs Pike, cette fois je ne corne aucune page. »',
+      r: '« C’est ce que vous disiez la dernière fois, Miss Doyle. Et la fois d’avant. » Elle vous tend pourtant les gants de coton blanc. « Mettez ça. »' }
+  ];
+
+  // ---------------------------------------------------------------- Mrs Hortense Vane, médium
+  L.npcs.vane.adieu = '« Je vous laisse, Mrs Vane. »';
+  L.npcs.vane.dialogue = [
+    { id: 'seance', garde: true, sujet: 'seance' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur Smith', suite: [
+      { id: 'gaze', ton: 'relancer', dit: '« Il a tiré sur votre gaze ? »',
+        r: '« De la mousseline de Lyon, très {cher}, la plus fine. Il l’a brandie comme un drapeau. Les gens ont ri. Les gens rient toujours, quand on leur retire ce qu’ils aimaient. »' },
+      { id: 'rancune', ton: 'douter', dit: '« Vous lui en voulez encore. »',
+        r: '« Lui en vouloir ? » Elle rit, sans joie. « Il avait raison, très {cher}. C’est ce qu’on ne pardonne pas. »' }
+    ] },
+    { id: 'trucs', garde: true, sujet: 'trucs', ton: 'conflit', dit: '« Montrez-moi vos trucs, Mrs Vane. Les fils, les pédales, la gaze. »' },
+    { id: 'albert', garde: true, sujet: 'albert', theme: 'Albert', suite: [
+      { id: 'somme', ton: 'relancer', dit: '« Trois Albert, tombés à la Somme ? »',
+        r: '« Les veuves veulent des fils qui pardonnent, très {cher}. Je leur en donne. C’est un service, pas une escroquerie. Enfin, pas seulement. »' }
+    ] },
+    { id: 'atkins', garde: true, sujet: 'atkins' },
+    { id: 'm_parapsychologue', metier: ['parapsychologue', 'medecin'], dit: '« Vous avez l’air d’avoir vu quelque chose de vrai, Mrs Vane. Pour une fois. »', cond: function (api) { return !!api.flag('seanceFaite'); },
+      r: 'Elle serre son châle. « Trente ans de faux, et le seul vrai m’arrive maintenant, quand je n’y crois plus. » Elle vous regarde enfin. « Vous savez ce que ça fait, très {cher} ? Ça fait peur. »' }
+  ];
+
+  // ---------------------------------------------------------------- Barnaby Rudd, au Museum Tavern
+  L.npcs.patron.adieu = '« Bonne soirée, Barnaby. »';
+  L.npcs.patron.dialogue = [
+    { id: 'pinte', ton: 'geste', cond: function (api) { return (api.s.money || 0) >= 0.03 && !api.flag('pintePub'); },
+      dit: '(Commander une pinte.) « Une bitter, s’il vous plaît. »',
+      r: 'Il tire la pinte avec lenteur, en artiste. « Voilà qui est mieux. Maintenant, la question. »', humeur: 1,
+      fait: function (api) { if (api.pay) api.pay(0.03); api.flag('pintePub', true); } },
+    { id: 'ragots', garde: true, sujet: 'ragots' },
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur', suite: [
+      { id: 'double', ton: 'reagir', dit: '« Un double, alors. Comme lui. »',
+        r: '« Un double, comme le professeur ? » Il vous sert sans vous quitter des yeux. « C’est pour la maison, {m}. Ce soir, je n’ai pas le cœur à compter. »' },
+      { id: 'mois', ton: 'relancer', dit: '« Depuis un mois, il ne venait plus ? »',
+        r: '« Plus une fois. La dernière, il est resté au comptoir sans toucher à sa demi-pinte. Il regardait la porte. Chaque fois qu’elle s’ouvrait, il sursautait. Le professeur Smith, qui sursaute ! »' }
+    ] }
+  ];
+
+  // ---------------------------------------------------------------- le révérend Hollis
+  L.npcs.hollis.adieu = '« Merci, mon père. »';
+  L.npcs.hollis.dialogue = [
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'Julius Smith', suite: [
+      { id: 'orgue', ton: 'relancer', dit: '« Il venait écouter l’orgue ? »',
+        r: '« Je répète Bach le mercredi soir. Il s’asseyait au troisième rang et il fermait les yeux. Il disait que c’était la seule preuve de Dieu qu’il acceptait. »' },
+      { id: 'dernier', ton: 'compatir', dit: '« Et le dernier mercredi ? »',
+        r: '« Il n’est pas venu. » Il pose les cantiques. « C’était la première fois en vingt ans. J’ai joué quand même. Pour personne, ou pour lui. »' }
+    ] },
+    { id: 'mal', garde: true, sujet: 'mal', theme: 'le mal', suite: [
+      { id: 'emprunter', ton: 'relancer', dit: '« En nous empruntant ? »',
+        r: '« Un visage qu’on porte, une main qu’on dirige. Les vieux exorcistes disaient : le diable n’a pas de peau, il faut qu’il en trouve une. » Il vous regarde. « Je n’aime pas cette idée. Elle me revient souvent, ces jours-ci. »' },
+      { id: 'croire', ton: 'confier', dit: '« Je ne sais plus ce que je crois, mon père. »',
+        r: '« C’est le début de la foi, ou de la sagesse. Les deux se ressemblent beaucoup, au commencement. » Il sourit. « Revenez quand vous voudrez. L’église ne ferme jamais tout à fait. »', humeur: 1 }
+    ] },
+    { id: 'vane', garde: true, sujet: 'vane', theme: 'Mrs Vane', suite: [
+      { id: 'pleure', ton: 'relancer', dit: '« Elle a pleuré ? Pourquoi ? »',
+        r: '« Je ne sais pas, et je ne le lui ai pas demandé. On ne demande pas pourquoi aux gens qui pleurent dans une église. Ils le savent, ou ils viennent pour l’apprendre. »' }
+    ] }
+  ];
+
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* Chapitre 2 — Paris, première partie : la Bibliothèque nationale et Charenton.
@@ -15774,7 +16227,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
   // ---------------------------------------------------------------- le registre des savoirs (voir londres.js)
   var drap = function () { var f = [].slice.call(arguments); return function (api) { return f.some(function (k) { return !!api.flag(k); }); }; };
   P.savoirs = {
-    DUC: { label: 'Le duc des Esseintes', par: ['KULTEN'], quand: drap('ducVu', 'ducVenu', 'ducEntre', 'ducVuEntrer', 'ducIci', 'ducTrain'), mots: /\bduc\b|esseintes/, sourds: ['duc', 'esseintes', 'floressas'] },
+    DUC: { label: 'Le duc des Esseintes', par: ['KULTEN'], quand: drap('ducVu', 'ducVenu', 'ducEntre', 'ducVuEntrer', 'ducIci', 'ducTrain'), mots: /(?<!grand )\bduc\b|esseintes/, sourds: ['duc', 'esseintes', 'floressas'] },
     MAX: { label: 'Max von Wurtheim', quand: drap('maxVu', 'rdvClub'), mots: /\bmax\b|wurtheim/, sourds: ['max', 'maximilian', 'wurtheim'] },
     CHATNOIR: { label: 'Le Chat Noir et son club', quand: drap('connu:la_chatnoir', 'rdvClub'), mots: /chat noir|club de sept heures/, concepts: ['CHATNOIR', 'CLUB'] },
     MAISONDUC: { label: 'La maison de la rue du Pré', par: ['KULTEN'], quand: drap('connu:la_pre'), mots: /rue du pre\b/, concepts: ['MAISONDUC'] },
@@ -16641,6 +17094,551 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     if (api.flag('chaise') && !api.flag('milan') && mn(api) >= 13 * 60 + 30) { P.arriveeMilan(api); return true; }
     return false;
   };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* Les répliques de Paris et de Poissy (format : engine.js, « les répliques » ; exemples : dialogues_londres.js).
+   Les sujets à bouton de chaque personnage deviennent des répliques d'eux-mêmes (et leurs suites à bouton aussi) ;
+   on écrit ici ce qui manque : les sujets sans bouton, les suites qui n'en ont pas, les fils, les voix, les métiers. */
+(function (G) {
+  'use strict';
+  var C = G.CHAPTERS && G.CHAPTERS.paris; if (!C) return;
+  var jour = function (api) { return Math.floor(api.s.min / 1440); };
+  var argent = function (n) { return function (api) { return (api.s.money || 0) >= n; }; };
+
+  // ---------------------------------------------------------------- M. Blain, le gérant de l'hôtel
+  C.npcs.gerant.adieu = '« Merci, monsieur Blain. »';
+  C.npcs.gerant.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Il récite son anglais comme un compliment appris par cœur. Mais quand il dit « le professeur Smith », sa voix se casse un peu : il l’aimait bien, ce client qui laissait des cendres partout.' }];
+  C.npcs.gerant.dialogue = [
+    { id: 'smith', garde: true, sujet: 'smith', theme: 'le professeur Smith', suite: [
+      { id: 'douze', ton: 'relancer', dit: '« La 12, sur la cour ? »', r: '« Elle donne sur la cour, au calme. Il disait qu’on y entendait l’horloge du Palais-Royal compter ses nuits blanches. »' },
+      { id: 'pourboires', ton: 'humour', dit: '« Des pourboires de prince ? Ça lui ressemble. »', r: '« Un louis pour une tasse de chocolat, {m}. Le garçon d’étage l’appelait « Milord ». Lui riait : il disait qu’il était fils de pasteur. »' }
+    ] },
+    { id: 'charenton', garde: true, dit: '« Que savez-vous de Charenton ? »', sujet: 'charenton', theme: 'Charenton', suite: [
+      { id: 'sade', ton: 'relancer', dit: '« Le marquis de Sade ? »', r: '« Le marquis y montait des pièces de théâtre avec les fous, {m}. Le Tout-Paris venait applaudir. Drôle d’époque. Drôle de maison. »' },
+      { id: 'encore', ton: 'relancer', dit: '« Et le directeur, dont parlent les journaux ? »', sujet: 'charenton' }
+    ] },
+    { id: 'fenalik', garde: true, dit: '« Le nom de Fenalik vous dit quelque chose ? »', sujet: 'fenalik' },
+    { id: 'm_medecin', metier: 'medecin', dit: '« Vous avez un médecin de quartier à me recommander, monsieur Blain ? Simple curiosité de confrère. »',
+      r: '« Le docteur Morel, rue de Valois. Il soigne les rhumes des ministres et les gueules de bois des poètes. » Il baisse la voix. « Les deux se confondent souvent, à Paris. »' }
+  ];
+
+  // ---------------------------------------------------------------- M. Gaudry, au secrétariat de la Nationale
+  C.npcs.gaudry.adieu = '« Merci, monsieur. »';
+  C.npcs.gaudry.voix = [{ comp: 'Psychologie', seuil: 50, dit: 'Un homme qui dit non par principe, et oui par lassitude. Il suffit d’être plus patient que lui. Ou mieux recommandé.' }];
+  C.npcs.gaudry.dialogue = [
+    { id: 'carte', garde: true, sujet: 'carte', jet: 'credit_carte', theme: 'la carte de lecteur', suite: [
+      { id: 'consul', ton: 'relancer', dit: '« Et une lettre de mon consul ? »', r: '« Comptez une semaine. Deux, avec les fêtes. Les consulats ne se pressent pas pour la science, {m}. »' }
+    ] },
+    { id: 'fenalik', garde: true, dit: '« Je cherche tout ce qui concerne un certain comte Fenalik. »', sujet: 'fenalik' },
+    { id: 'horaires', ton: 'relancer', dit: '« Vous fermez à quelle heure ? »', sujet: 'horaires' },
+    { id: 'm_professeur', metier: ['professeur', 'archeologue', 'ecrivain'], ton: 'flatter', dit: '« J’ai lu votre catalogue des manuscrits. Un travail admirable. »',
+      r: 'Les lorgnons glissent d’un millimètre. « Vous l’avez lu ? Personne ne le lit. » Il tire un formulaire, presque à regret. « Remplissez ceci. Je verrai ce que je peux faire. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- Rémi Vangeim, l'étudiant traducteur
+  var remiLibre = function (api) { return !!api.flag('remiVu') && api.flag('remiJour') !== jour(api); };
+  C.npcs.remi.adieu = '« À plus tard, Rémi. »';
+  C.npcs.remi.dialogue = [
+    { id: 'travail', garde: true, sujet: 'travail', cond: function (api) { return !api.flag('remiVu'); } },
+    { id: 'cinquante', toujours: true, cond: remiLibre, ton: 'affirmer', dit: '« Cinquante francs, et vous cherchez avec moi jusqu’à la fermeture. »', sujet: 'engager' },
+    { id: 'vingt', toujours: true, cond: remiLibre, ton: 'affirmer', dit: '« Vingt francs, juste pour traduire. »', sujet: 'engager20' },
+    { id: 'marchander', cond: function (api) { return remiLibre(api) && !api.flag('remiMarchande'); }, comp: 'Baratin', ton: 'ruse', pourquoi: 'faire baisser le prix d’un étudiant fauché',
+      dit: '« Cinquante francs ? Un étudiant de la Sorbonne devrait payer pour travailler avec moi. »',
+      ok: { r: 'Il éclate de rire. « Celle-là, on ne me l’avait jamais faite. » Il ajuste ses lunettes. « Trente francs, et vous me payez un café. C’est mon dernier mot. »', fait: function (api) { api.flag('remiMarchande', true); } },
+      ko: { r: '« Payer ? » Il se raidit. « Je ne suis pas un domestique, {m}. Cinquante, ou vous lirez le françois de 1789 tout seul. »', humeur: -1, fait: function (api) { api.flag('remiMarchande', true); } } },
+    { id: 'lui', dit: '« Et vous, Rémi, que faites-vous quand vous ne traduisez pas ? »', sujet: 'lui', theme: 'Rémi', suite: [
+      { id: 'these', ton: 'relancer', dit: '« Votre thèse, sur quoi ? »', r: '« Les libelles contre la reine, 1789. Des centaines. On y trouve des noms qu’on ne trouve nulle part ailleurs : ce qu’on n’osait pas écrire dans les journaux, on l’imprimait la nuit, à Londres. »' },
+      { id: 'humanite', ton: 'douter', dit: '« L’Humanité ? Vous êtes communiste ? »', r: '« Je suis pauvre, {m}. C’est le début. » Il sourit. « Le reste dépend des jours, et de qui paie le café. »' }
+    ] },
+    { id: 'fenalik', garde: true, sujet: 'fenalik' },
+    { id: 'charenton', garde: true, dit: '« Charenton, ça vous évoque quoi ? »', sujet: 'charenton' },
+    { id: 'm_journaliste', metier: 'journaliste', dit: '« Entre confrères de la presse, Rémi : L’Humanité paie combien la ligne ? »',
+      r: '« En nature, {m} : en lecteurs indignés. » Il soupire. « Un sou la ligne, quand ils paient. Pour cinquante francs, je vous écris un éditorial et je vous traduis Voltaire. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- Mlle Brévin, à l'Arsenal
+  C.npcs.brevin.adieu = '« Merci, mademoiselle. »';
+  C.npcs.brevin.dialogue = [
+    { id: 'lieu', garde: true, sujet: 'lieu', theme: 'l’Arsenal', suite: [
+      { id: 'boue', ton: 'relancer', dit: '« Dans la boue des fossés ? »', r: '« Le 14 juillet, on a jeté les papiers de la Bastille par les fenêtres. Les fossés étaient pleins d’eau. On en a repêché pendant des semaines. Certains cartons sentent encore la vase, {m}. »' }
+    ] },
+    { id: 'lui', ton: 'compatir', dit: '« Vous devez aimer ce lieu, pour y rester. »', sujet: 'lui' },
+    { id: 'm_archeologue', metier: ['archeologue', 'antiquaire', 'professeur'], dit: '« Des papiers repêchés dans la vase… Vous les séchez comment ? »',
+      r: 'Ses yeux s’allument. « Feuille à feuille, entre deux buvards, sous une presse à livres. Il en reste six cents cartons. J’en fais un par semaine. » Elle calcule. « Encore onze ans. »', humeur: 1 }
+  ];
+
+  // ---------------------------------------------------------------- Mme Rogniat et le docteur Leroux, à Charenton
+  C.npcs.rogniat.adieu = '« Bonne journée, madame. »';
+  C.npcs.rogniat.voix = [{ comp: 'Trouver Objet Caché', seuil: 45, dit: 'Les caisses, contre le mur. Sur l’une, une étiquette : « Effets du Dr Delplace ». Sur une autre, rien, mais le couvercle a été cloué deux fois.' }];
+  C.npcs.rogniat.dialogue = [
+    { id: 'leroux', garde: true, sujet: 'leroux', jet: 'credit_leroux' },
+    { id: 'caisses', garde: true, dit: '« Ces caisses, contre le mur ? »', sujet: 'caisses', theme: 'les caisses', suite: [
+      { id: 'veuve', ton: 'relancer', dit: '« Sa veuve ? »', r: '« Madame Delplace, à Vincennes. On les lui porte ce soir. Elle ne les ouvrira pas, je pense. Elle n’ouvrait déjà pas ses lettres. »' }
+    ] },
+    { id: 'guimart', garde: true, ton: 'douter', dit: '« Et M. Guimart, l’infirmier ? »', sujet: 'guimart' }
+  ];
+  if (C.npcs.leroux) {
+    C.npcs.leroux.adieu = '« Merci de votre temps, docteur. »';
+    C.npcs.leroux.voix = [{ comp: 'Psychologie', seuil: 50, dit: 'Il range, il aligne, il redresse. Un homme qui met de l’ordre dehors parce qu’il n’en a plus dedans. Il a peur de quelque chose, dans cette maison.' }];
+    C.npcs.leroux.dialogue = [
+      { id: 'asile', dit: '« Une maison de six cents pensionnaires, ce doit être lourd. »', sujet: 'asile' },
+      { id: 'fenalik', garde: true, dit: '« Je cherche la trace d’un pensionnaire de 1789. »', sujet: 'fenalik', theme: 'les registres', suite: [
+        { id: 'caves', ton: 'relancer', dit: '« Les caves sont condamnées ? Pourquoi ? »', r: '« Humides, insalubres, inutiles. » Il ne cille pas. « Et je n’ai pas à me justifier devant vous. »', humeur: -1 }
+      ] },
+      { id: 'delplace', garde: true, ton: 'conflit', dit: '« Et la mort du docteur Delplace ? »', sujet: 'delplace' },
+      { id: 'guimart', garde: true, dit: '« Je voudrais voir M. Guimart. »', sujet: 'guimart' },
+      { id: 'm_medecin', metier: 'medecin', dit: '« Entre confrères, docteur : l’électricité en thérapeutique, vous y croyez ? »',
+        r: 'Le pince-nez s’arrête. « Je crois aux bains, au repos et à la discipline. L’électricité, c’était la marotte de mon prédécesseur. » Un temps. « Vous voyez où elle l’a mené. »' }
+    ];
+  }
+
+  // ---------------------------------------------------------------- Paul Mandrin, l'infirmier, au café
+  C.npcs.mandrin.adieu = '« Merci, Mandrin. Bonne chance pour Neuilly. »';
+  C.npcs.mandrin.dialogue = [
+    { id: 'verre', toujours: true, cond: argent(0.05), ton: 'geste', dit: '(Faire signe au patron de remettre une tournée.)', sujet: 'verre' },
+    { id: 'delplace', garde: true, sujet: 'delplace' },
+    { id: 'patient', garde: true, sujet: 'patient', theme: 'l’aile privée', suite: [
+      { id: 'bouillon', ton: 'relancer', dit: '« On le redescendait plein ? »', r: '« Jamais touché, monsieur. Trois semaines de bouillon, et jamais touché. Mais le patron, lui, maigrissait. Je dis ça, je dis rien. »',
+        voix: [{ comp: 'Médecine', seuil: 55, dit: 'Un patient qui ne mange pas pendant trois semaines meurt. Un médecin qui maigrit à sa place… Vous chassez l’idée. Elle revient.' }] }
+    ] },
+    { id: 'parole', garde: true, sujet: 'parole' },
+    { id: 'guimart', garde: true, sujet: 'guimart' },
+    { id: 'griffures', ton: 'compatir', dit: '« Ces griffures, sur votre joue… Ça vous fait mal ? »',
+      r: 'Il y porte la main, comme s’il les découvrait. « Ça brûle, la nuit. » Il vide son verre. « Guimart. Il ne voulait pas qu’on le remonte. Il voulait rester en bas. »' },
+    { id: 'lui', ton: 'relancer', dit: '« Sept ans dans cette maison… Pourquoi rester ? »', sujet: 'lui', theme: 'Mandrin', suite: [
+      { id: 'neuilly', ton: 'relancer', dit: '« Une clinique à Neuilly ? »', r: '« Une maison de santé pour dames qui ont des vapeurs. On sert le thé à quatre heures, et personne ne crie. J’ai écrit trois fois. On m’a pas répondu. »' },
+      { id: 'lettre', metier: 'medecin', ton: 'affirmer', dit: '« Je peux vous écrire une recommandation, si vous voulez. »',
+        r: 'Il vous regarde comme si vous lui tendiez un billet de loterie gagnant. « Vous feriez ça ? » Il se mouche bruyamment. « Alors je vous dois tout ce que je sais, docteur. Tout. »', humeur: 2 }
+    ] }
+  ];
+
+  // ---------------------------------------------------------------- Poissy : la mairie, l'église, l'auberge
+  if (C.npcs.fauvel) {
+    C.npcs.fauvel.adieu = '« Merci, monsieur Fauvel. »';
+    C.npcs.fauvel.dialogue = [
+      { id: 'poissy', dit: '« Poissy, c’est une ville tranquille ? »', sujet: 'poissy' },
+      { id: 'heures', ton: 'relancer', dit: '« La mairie ouvre à quelle heure ? »', sujet: 'heures' },
+      { id: 'lui', ton: 'flatter', dit: '« Vous devez connaître chaque pierre de cette ville. »', sujet: 'lui' }
+    ];
+  }
+  if (C.npcs.thibierge) {
+    C.npcs.thibierge.adieu = '« Merci, mon père. »';
+    C.npcs.thibierge.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Un vieux lutteur. Il ne croit plus à grand-chose, sauf au mal, qu’il a vu de près. Il vous jauge pour savoir si vous êtes du côté des vivants.' }];
+    C.npcs.thibierge.dialogue = [
+      { id: 'fonts', garde: true, sujet: 'fonts', theme: 'les fonts', suite: [
+        { id: 'poussiere', ton: 'relancer', dit: '« Ils boivent la poussière de la pierre ? »', r: '« Saint Louis guérit la fièvre, mon enfant, c’est connu. Sept siècles de fièvres. Regardez la pierre : elle est usée jusqu’au cœur. Et pourtant, la fièvre revient toujours. »' }
+      ] },
+      { id: 'lorien', garde: true, sujet: 'lorien', theme: 'les Lorien', suite: [
+        { id: 'cauchemars', ton: 'relancer', dit: '« La petite fait des cauchemars ? »', r: '« Des cauchemars d’enfant, dit sa mère. Mais une enfant de trois ans qui ne veut plus regarder sa fenêtre, mon enfant, ce n’est pas un cauchemar d’enfant. »' },
+        { id: 'messe', ton: 'humour', dit: '« Un médecin qui ne va pas à la messe… Vous le confesseriez quand même ? »', r: '« Surtout lui. Les athées ont les plus beaux péchés : ils les font avec méthode. » Il rit, un rire de vieux boxeur.' }
+      ] },
+      { id: 'lui', ton: 'compatir', dit: '« Trente ans dans cette paroisse… Vous avez dû en voir. »', sujet: 'lui' }
+    ];
+  }
+  if (C.npcs.arnoult) {
+    C.npcs.arnoult.adieu = '« Merci, madame Arnoult. »';
+    C.npcs.arnoult.dialogue = [
+      { id: 'lorien', garde: true, sujet: 'lorien', theme: 'les Lorien', suite: [
+        { id: 'facteur', ton: 'relancer', dit: '« Le facteur s’est blessé, chez eux ? »', r: '« Le père Dubreuil, qui fait la route de Saint-Germain. Il a voulu cueillir une rose pour sa femme. Douze points, et la main qui a gonflé comme un gant. Depuis, il jette le courrier par-dessus le mur. »' }
+      ] },
+      { id: 'lui', ton: 'flatter', dit: '« Le Lion d’or a l’air d’une vieille maison. »', sujet: 'lui' },
+      { id: 'soupe', ton: 'humour', dit: '« La soupe est vraiment à sept heures pile ? »', r: '« Sept heures pile, et ceux qui arrivent à sept heures cinq mangent du pain sec en regardant les autres. » Elle sourit enfin. « Même les docteurs de Londres. »' }
+    ];
+  }
+
+  // ---------------------------------------------------------------- les Lorien
+  if (C.npcs.lorien) {
+    C.npcs.lorien.adieu = '« Merci, docteur Lorien. »';
+    C.npcs.lorien.voix = [
+      { comp: 'Médecine', seuil: 50, cond: function (api) { return !!api.flag('cicatriceVue'); }, dit: 'Une griffure qui ne guérit pas depuis un an, des cernes violets, une pâleur de cire. Ce n’est plus une infection : c’est une maison qui le dévore, lui et les siens.' },
+      { comp: 'Psychologie', seuil: 50, dit: 'Un homme bon, épuisé, qui sait que quelque chose ne va pas chez lui et qui se l’interdit. Il ne veut pas qu’on le lui dise. Il veut qu’on le prouve.' }
+    ];
+    C.npcs.lorien.dialogue = [
+      { id: 'cicatrice', garde: true, sujet: 'cicatrice' },
+      { id: 'veronique', garde: true, sujet: 'veronique', theme: 'sa femme', suite: [
+        { id: 'calmant', ton: 'relancer', dit: '« Quel calmant lui donnez-vous ? »', r: '« Du véronal, une demi-dose. Elle dort mal, elle aussi. Toute la maison dort mal depuis l’automne. Sauf moi. Moi, je ne dors plus du tout. »' }
+      ] },
+      { id: 'roses', garde: true, sujet: 'roses', theme: 'les rosiers', suite: [
+        { id: 'printemps', ton: 'relancer', dit: '« Un mur de fleurs, au printemps ? »', r: '« Des roses grosses comme le poing, d’un rouge presque noir. Les gens de Saint-Germain viennent les voir le dimanche. Ils ne les sentent pas : elles n’ont pas d’odeur. Aucune. »' }
+      ] },
+      { id: 'm_medecin', metier: 'medecin', dit: '« Entre confrères, Christian : montrez-moi cette main. »',
+        r: 'Il hésite, puis relève sa manche. La griffure est violacée, gonflée, chaude. « Je sais ce que vous allez me dire. Je me le dis tous les soirs. » Il rabaisse la manche. « Ça ne guérit pas, et je ne sais pas pourquoi. »', fait: function (api) { api.flag('cicatriceVue', true); } }
+    ];
+  }
+  if (C.npcs.veronique) {
+    C.npcs.veronique.adieu = '« Reposez-vous, madame. »';
+    C.npcs.veronique.dialogue = [
+      { id: 'lui', ton: 'compatir', dit: '« Et vous, madame, que vouliez-vous faire, avant ? »', sujet: 'lui' },
+      { id: 'milan', ton: 'relancer', cond: function (api) { var st = api.npcs('veronique'); return !!(st && st.asked && st.asked.opera); }, dit: '« Milan, la Scala, Aïda ? »',
+        r: '« La création d’Aïda à la Scala, dans quelques jours. Toute l’Italie y sera. Si j’avais encore mes deux bras, je prendrais le train demain. »' }
+    ];
+  }
+  if (C.npcs.quitterie) {
+    C.npcs.quitterie.adieu = '« Au revoir, Quitterie. »';
+    C.npcs.quitterie.dialogue = [
+      { id: 'lui', ton: 'humour', dit: '« Quel âge as-tu, Quitterie ? »', sujet: 'lui' },
+      { id: 'bras', ton: 'compatir', dit: '« Tu as mal au bras ? »', sujet: 'bras',
+        voix: [{ comp: 'Psychologie', seuil: 40, dit: 'Elle cache son bras exactement comme sa mère cache le sien. Elle ne fait pas semblant. Elle imite ce qu’elle ressent.' }] }
+    ];
+  }
+  if (C.npcs.pruvost) {
+    C.npcs.pruvost.adieu = '« Merci, les gars. »';
+    C.npcs.pruvost.dialogue = [
+      { id: 'travail', dit: '« Alors, ce qu’il y a là-dessous ? »', sujet: 'travail', theme: 'le trou', suite: [
+        { id: 'peur', ton: 'douter', dit: '« Vous avez peur, vous ? Des gaillards comme vous ? »', r: 'L’aîné crache dans ses mains. « Peur, non. Mais le cadet a entendu frapper, de l’autre côté de la brique. Trois coups. Comme quelqu’un qui demande à entrer. » Le cadet boit sans répondre.' },
+        { id: 'payer', ton: 'geste', cond: argent(0.1), dit: '(Leur glisser de quoi boire un coup ce soir.) « Pour le courage. »', r: '« Ça, c’est causé. » La pièce disparaît. L’aîné reprend sa pioche avec un entrain tout neuf.', fait: function (api) { if (api.pay) api.pay(0.1); } }
+      ] }
+    ];
+  }
+
+  // ---------------------------------------------------------------- dans le Simplon-Orient : Caterina, Bertin
+  if (C.npcs.caterina) {
+    C.npcs.caterina.adieu = '« Bonne nuit, signora. »';
+    C.npcs.caterina.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Elle joue la diva parce que c’est ce qu’on attend d’elle. Derrière le rire, une jeune femme seule dans un train de nuit, qui parle pour ne pas penser.' }];
+    C.npcs.caterina.dialogue = [
+      { id: 'paris', ton: 'flatter', dit: '« On dit que l’Opéra vous a couverte de fleurs, ce soir. »', sujet: 'paris' },
+      { id: 'lui', ton: 'relancer', dit: '« Qui êtes-vous, vraiment, signora Cavollaro ? »', sujet: 'lui' },
+      { id: 'voyage', ton: 'reagir', dit: '(La laisser deviner pourquoi vous voyagez.)', sujet: 'voyage', theme: 'votre voyage', suite: [
+        { id: 'objet', ton: 'avouer', dit: '« Un objet, oui. Très ancien. Et très dangereux. »', r: 'Elle cesse de rire. « Alors ne me dites pas lequel. » Elle vous effleure la main. « En Italie, on dit que les choses anciennes choisissent leurs porteurs. Soyez sûr{e} qu’il vous a choisi{e} pour de bonnes raisons. »' },
+        { id: 'mentir', ton: 'mentir', dit: '« Les affaires, simplement. Des antiquités. »', r: '« Des antiquités. » Elle sourit, pas dupe une seconde. « Vous mentez très mal, et c’est charmant. Gardez votre secret. »' }
+      ] },
+      { id: 'duomo', ton: 'relancer', cond: function (api) { var st = api.npcs('caterina'); return !!(st && st.asked && st.asked.milan); }, dit: '« Et que faut-il voir, à Milan ? »',
+        r: '« Le Duomo, c’est une forêt de marbre où les saints vous regardent passer. Montez sur les toits au coucher du soleil, et vous me direz si Dieu n’est pas milanais. »' }
+    ];
+  }
+  if (C.npcs.bertin) {
+    C.npcs.bertin.adieu = '« Merci, Bertin. »';
+    C.npcs.bertin.dialogue = [
+      { id: 'horaire', garde: true, sujet: 'horaire', theme: 'le réveil', suite: [
+        { id: 'frapper', ton: 'affirmer', dit: '« Frappez une demi-heure avant, voulez-vous ? »', r: '« Six heures et quart, {m}. Deux coups légers, puis un troisième. Si vous ne répondez pas, j’entrerai avec le café. »' },
+        { id: 'refus', ton: 'reagir', dit: '« Ne frappez pas, je me réveillerai seul{e}. »', r: '« Comme vous voudrez, {m}. Mais à Lausanne, le train ne s’arrête que quatre minutes. »' }
+      ] },
+      { id: 'fourgon', garde: true, sujet: 'fourgon', theme: 'le fourgon', suite: [
+        { id: 'lettre', ton: 'relancer', dit: '« La lettre de voiture est en règle ? »', r: '« Tout est en règle, {m} : cachets, signatures, taxes payées. Seul le nom est effacé. La pluie, sans doute. Il ne pleuvait pas, pourtant. »',
+          voix: [{ comp: 'Trouver Objet Caché', seuil: 50, dit: 'Il a dit « effacé ». Pas « délavé », pas « taché » : effacé. Un conducteur des Wagons-Lits sait faire la différence.' }] }
+      ] }
+    ];
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* Les répliques de Lausanne (format : engine.js, « les répliques » ; exemples : dialogues_londres.js).
+   Les sujets à bouton deviennent des répliques d'eux-mêmes ; on écrit ici les sujets sans bouton, les suites
+   qui n'en ont pas, les fils, les voix et les métiers. Chaque réplique qui reprend un sujet en garde les gardes. */
+(function (G) {
+  'use strict';
+  var C = G.CHAPTERS && G.CHAPTERS.lausanne; if (!C) return;
+  var argent = function (n) { return function (api) { return (api.s.money || 0) >= n; }; };
+  var demande = function (npc, t) { return function (api) { var st = api.npcs(npc); return !!(st && st.asked && st.asked[t]); }; };
+  function P(id, f) { if (C.npcs[id]) f(C.npcs[id]); }
+
+  // ---------------------------------------------------------------- Jean-Claude, porteur à la gare
+  P('jeanclaude', function (n) {
+    n.adieu = '« Merci, Jean-Claude. »';
+    n.dialogue = [
+      { id: 'pourboire', ton: 'geste', cond: argent(0.05), toujours: true, dit: '(Lui glisser une pièce.) « Pour vos bons offices. »', sujet: 'pourboire' },
+      { id: 'caisses', ton: 'relancer', cond: demande('jeanclaude', 'wellington'), dit: '« Ces caisses, à la consigne, qu’est-ce qu’il y a dedans ? »',
+        r: '« Des bêtes à empailler, je suppose. Une fois, une caisse a goutté sur le quai. J’ai pas demandé. »',
+        voix: [{ comp: 'Écouter', seuil: 45, dit: 'Il a baissé la voix sur « goutté ». Ce qui coulait de la caisse, il s’en souvient encore, et il préférerait que non.' }] },
+      { id: 'guet', dit: '« Ce cri, la nuit, du haut de la cathédrale ? »', sujet: 'guet' },
+      { id: 'duc', dit: '« On m’a parlé d’un duc français, ici. »', sujet: 'duc' },
+      { id: 'lui', ton: 'compatir', dit: '« Trente ans de quai… Vous en avez porté, des malles. »', sujet: 'lui' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- M. Burnier, à la réception de l'hôtel
+  P('burnier', function (n) {
+    n.adieu = '« Merci, monsieur Burnier. »';
+    n.dialogue = [
+      { id: 'journal', ton: 'question', dit: '« La gazette du jour, s’il vous plaît. »', sujet: 'journal' },
+      { id: 'wellington', dit: '« Un Anglais, rue Saint-Étienne, qui empaille des bêtes ? »', sujet: 'wellington' },
+      { id: 'duc', dit: '« Ce duc des Esseintes, il dîne souvent ici ? »', sujet: 'duc', theme: 'le duc', suite: [
+        { id: 'vin', ton: 'humour', dit: '« Il renvoie toujours le vin ? Un connaisseur. »', r: '« Un connaisseur, ou un homme qui aime qu’on se mette en peine pour lui. » Burnier sourit d’un millimètre. « À Lausanne, nous servons les deux avec la même politesse. »' }
+      ] }
+    ];
+  });
+
+  // ---------------------------------------------------------------- Edgar Wellington
+  P('edgar', function (n) {
+    n.adieu = '« Prenez soin de vous, Edgar. »';
+    n.voix = [
+      { comp: 'Médecine', seuil: 55, dit: 'Pupilles en tête d’épingle, sueur froide, cette façon de tirer sur sa manche. Morphine. Pas la dose d’un malade : celle d’un homme qui a cessé de compter.' },
+      { comp: 'Psychologie', seuil: 45, dit: 'Il parle trop vite, rit au mauvais moment, regarde la porte. Il a peur de quelqu’un, et ce quelqu’un n’est pas dans cette pièce.' }
+    ];
+    n.dialogue = [
+      { id: 'voir', dit: '« Je pourrais voir ce rouleau ? »', sujet: 'voir', theme: 'le rouleau', suite: [
+        { id: 'turc', ton: 'relancer', dit: '« Qu’est-ce qui est écrit dessus ? »', r: '« Du vieux turc, celui des sultans, écrit comme de l’arabe. À Genève, on m’a dit que trois personnes au monde le lisaient couramment. Je n’en connais aucune. »' },
+        { id: 'sur', ton: 'douter', dit: '« En lieu sûr ? Vous n’avez pas l’air sûr de grand-chose, Edgar. »', r: 'Il rit, d’un rire qui se casse. « Rien n’est sûr, depuis la Somme. Mais ça, si. Je vous le promets. » Il ne vous regarde pas en le disant.' }
+      ] },
+      { id: 'lausanne', dit: '« Pourquoi Lausanne ? »', sujet: 'lausanne' },
+      { id: 'occulte', dit: '« Vous vous intéressez à l’occulte, m’a-t-on dit. »', sujet: 'occulte' },
+      { id: 'morphine', ton: 'conflit', humeur: -1, dit: '« Depuis quand prenez-vous de la morphine, Edgar ? »', sujet: 'morphine' },
+      { id: 'm_medecin', metier: 'medecin', ton: 'compatir', dit: '« Je suis médecin, Edgar. Je peux vous aider à dormir sans ça. Si vous voulez. »',
+        r: 'Il se fige. Puis ses épaules tombent, d’un coup. « Le duc me la donne. Il dit que c’est pour les rêves. » Il se reprend aussitôt. « Je n’aurais pas dû dire ça. Oubliez. »', humeur: 1, apprend: ['DUC'] },
+      { id: 'guerre', ton: 'compatir', dit: '« La guerre… Vous en parlez quelquefois ? »', sujet: 'guerre' },
+      { id: 'fenalik', dit: '« Je reviens de Poissy. »', sujet: 'fenalik' },
+      { id: 'bras', dit: '« Je cherche les morceaux d’une statue. Le bras, peut-être. »', sujet: 'bras' },
+      { id: 'lui', ton: 'relancer', dit: '« Et votre métier, au juste ? »', sujet: 'lui' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- William Wellington
+  P('william', function (n) {
+    n.adieu = '« Au revoir, William. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Il ne parle pas, mais il entend tout. Et ses yeux vont sans cesse de son frère à la porte, comme un chien qui attend un coup.' }];
+    n.dialogue = [
+      { id: 'edgar', ton: 'compatir', dit: '« Et votre frère, William ? Il va bien ? »', sujet: 'edgar' },
+      { id: 'travail', ton: 'relancer', dit: '« Sur quoi travaillez-vous, en ce moment ? »', sujet: 'travail' },
+      { id: 'guerre', ton: 'douter', dit: '« Vous étiez au front, vous aussi ? »', sujet: 'guerre' },
+      { id: 'duc', dit: '« Et le duc des Esseintes ? »', sujet: 'duc' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- le duc des Esseintes
+  P('duc', function (n) {
+    n.adieu = '« Mes hommages, monsieur le duc. »';
+    n.voix = [
+      { comp: 'Psychologie', seuil: 60, dit: 'Chaque mot est taillé, chaque geste répété devant une glace. Il ne vous parle pas : il vous regarde l’écouter. Et il s’amuse.' },
+      { comp: 'Occultisme', seuil: 50, dit: 'Les bagues, à ses doigts : un sceau, un œil, un serpent qui se mord. Pas des bijoux. Des clés.' }
+    ];
+    n.dialogue = [
+      { id: 'edgar', dit: '« Vous connaissez Edgar Wellington ? »', sujet: 'edgar' },
+      { id: 'club', dit: '« On m’a parlé d’un club, le soir, à sept heures et demie. »', sujet: 'club' },
+      { id: 'gisant', dit: '« Ce chevalier sans mains, à la cathédrale ? »', sujet: 'gisant', theme: 'le gisant', suite: [
+        { id: 'proces', ton: 'relancer', dit: '« Perdre un procès devant Dieu ? »', r: '« On l’accusait de trahison. Il a dit non, on lui a donné une épée pour le prouver, et il a perdu. Dieu est un juge très simple, mon {cher} : il donne raison au plus fort. Je l’ai toujours trouvé un peu vulgaire. »' }
+      ] },
+      { id: 'reves', ton: 'confier', dit: '« Vous dormez bien, monsieur le duc ? »', sujet: 'reves' },
+      { id: 'artifice', ton: 'flatter', dit: '« On dit que vous aimez ce qui est artificiel. »', sujet: 'artifice' },
+      { id: 'maison', ton: 'relancer', dit: '« Où habitez-vous, à Lausanne ? »', sujet: 'maison' },
+      { id: 'guet', dit: '« Le guet de la cathédrale, vous l’écoutez ? »', sujet: 'guet' },
+      { id: 'conference', dit: '« Cette conférence, en ville… »', sujet: 'conference' },
+      { id: 'fenalik', ton: 'douter', dit: '« Le nom de Fenalik vous dit quelque chose ? »', sujet: 'fenalik' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- Max von Wurtheim, au Chat noir
+  P('max', function (n) {
+    n.adieu = '« Bonsoir, Max. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Il boit pour être drôle, et il est drôle pour qu’on ne lui demande rien. Mais il a vu quelque chose chez le duc, et ça lui reste dans la gorge.' }];
+    n.dialogue = [
+      { id: 'tout', ton: 'insister', dit: '« Max. Dites-moi tout. Ce que vous avez vu chez lui. »', sujet: 'tout' },
+      { id: 'club', dit: '« Ce club du soir, c’est quoi au juste ? »', sujet: 'club' },
+      { id: 'femme', ton: 'relancer', cond: demande('max', 'duc'), dit: '« Il cache quelque chose ? Une femme, un mari ? »',
+        r: '« Ou rien du tout, ce qui serait pire. Un homme qui n’a rien à cacher ne fait pas griller ses fenêtres. » Il vide son verre. « Moi, je n’ai rien à cacher, et regardez-moi. »' },
+      { id: 'tournee', ton: 'geste', cond: argent(0.1), dit: '(Commander une autre bouteille.)',
+        r: '« Ah ! Un homme de goût. » Il remplit les verres jusqu’au bord. « Où en étions-nous ? Ah oui. Le duc. » Il baisse la voix, pour une fois.', humeur: 1, fait: function (api) { if (api.pay) api.pay(0.1); } }
+    ];
+  });
+
+  // ---------------------------------------------------------------- le guet de la cathédrale
+  P('guet', function (n) {
+    n.adieu = '« Bonne nuit, monsieur Morel. »';
+    n.dialogue = [
+      { id: 'ville', dit: '« D’ici, vous devez tout voir. »', sujet: 'ville' },
+      { id: 'brouillard', ton: 'relancer', dit: '« Ce brouillard, ce soir ? »', sujet: 'brouillard',
+        voix: [{ comp: 'Écouter', seuil: 45, dit: 'Il a raison. Pas de clapotis, pas de corne de bateau. Le brouillard étouffe tout, jusqu’au bruit de vos pas sur les marches.' }] },
+      { id: 'chats', ton: 'relancer', cond: demande('guet', 'maison'), dit: '« Les chats changent de trottoir ? »',
+        r: '« Les chats, ça sait. Devant cette maison-là, ils traversent. Même le gros roux de la boulangère, qui ne traverse jamais pour personne. »' },
+      { id: 'lui', ton: 'compatir', dit: '« Le guet, c’est une affaire de famille ? »', sujet: 'lui' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- Mlle Chappuis, au fonds ancien
+  P('chappuis', function (n) {
+    n.adieu = '« Merci, mademoiselle Chappuis. »';
+    n.dialogue = [
+      { id: 'lecteur', dit: '« M. des Esseintes vient lire ici ? »', sujet: 'lecteur' },
+      { id: 'musee', ton: 'flatter', dit: '« Un bien beau palais. »', sujet: 'musee' },
+      { id: 'lui', ton: 'relancer', dit: '« Le fonds ancien, c’est vous seule ? »', sujet: 'lui' },
+      { id: 'm_professeur', metier: ['professeur', 'archeologue', 'antiquaire', 'ecrivain'], dit: '« Un fonds ancien dont personne ne veut, c’est souvent le plus intéressant. »',
+        r: 'Elle rougit, ravie. « Vous êtes bien le premier à le dire. » Elle baisse la voix. « Il y a des livres, là-dedans, que je n’ose pas ouvrir. Et d’autres que quelqu’un ouvre la nuit. »', humeur: 1 }
+    ];
+  });
+
+  // ---------------------------------------------------------------- le commissaire Rochat
+  P('rochat', function (n) {
+    n.adieu = '« Merci, monsieur le commissaire. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 50, dit: 'Un homme prudent qui protège sa ville et sa retraite, dans cet ordre. Il sait que le duc n’est pas net. Il ne veut pas le savoir officiellement.' }];
+    n.dialogue = [
+      { id: 'duc', dit: '« Que pouvez-vous me dire du duc des Esseintes ? »', sujet: 'duc' },
+      { id: 'conference', ton: 'compatir', dit: '« La conférence doit vous donner du travail. »', sujet: 'conference' },
+      { id: 'lui', ton: 'relancer', dit: '« Vous êtes à Lausanne depuis longtemps ? »', sujet: 'lui' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- dans le train : Morand et le maître d'hôtel
+  P('morand', function (n) {
+    n.adieu = '« Merci, Morand. »';
+    n.dialogue = [
+      { id: 'repas', ton: 'relancer', dit: '« Le wagon-restaurant, c’est par où ? »', sujet: 'repas' },
+      { id: 'passagers', dit: '« Qui voyage avec nous ? »', sujet: 'passagers' }
+    ];
+  });
+  P('maitre', function (n) {
+    n.adieu = '« Merci. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 40, dit: 'Il compte les chaises comme on récite un chapelet. Il a vu quelque chose ce matin, et il n’a pas de mot pour ça.' }];
+    n.dialogue = [
+      { id: 'chaise', ton: 'douter', dit: '« Il manque une chaise, n’est-ce pas ? »', sujet: 'chaise' }
+    ];
+  });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* Les répliques du prologue, dans l'express de nuit (format : engine.js, « les répliques »).
+   Les sujets à bouton deviennent des répliques d'eux-mêmes ; on écrit ici les sujets sans bouton et leurs suites
+   (table: 'sujet.suite' reprend la réponse écrite d'une suite, sans la recopier). */
+(function (G) {
+  'use strict';
+  var C = G.CHAPTERS && G.CHAPTERS.prologue; if (!C) return;
+  var argent = function (n) { return function (api) { return (api.s.money || 0) >= n; }; };
+  var demande = function (npc, t) { return function (api) { var st = api.npcs(npc); return !!(st && st.asked && st.asked[t]); }; };
+  function P(id, f) { if (C.npcs[id]) f(C.npcs[id]); }
+
+  // ---------------------------------------------------------------- Bastien, le serveur du wagon-restaurant
+  P('serveur', function (n) {
+    n.adieu = '« Merci, Bastien. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 45, dit: 'Il sert, il dessert, il sourit. Mais quand on prononce le nom de Ravel, sa main se crispe sur le plateau. Il a vu quelque chose, et on l’a payé pour l’oublier.' }];
+    n.dialogue = [
+      { id: 'ravel', sujet: 'ravel', theme: 'M. Ravel', suite: [
+        { id: 'porte', ton: 'relancer', dit: '« Il regardait la porte ? »', table: 'ravel.porte' },
+        { id: 'diner', ton: 'relancer', dit: '« Qu’a-t-il mangé ? »', table: 'ravel.diner' },
+        { id: 'parti', ton: 'relancer', dit: '« Et où est-il allé, ensuite ? »', table: 'ravel.parti' }
+      ] },
+      { id: 'menacer', ton: 'menacer', jet: 'intim_serveur', dit: '« Vous allez me dire ce que vous avez vu, Bastien. Maintenant. »', sujet: 'menacer' },
+      { id: 'heure', ton: 'question', dit: '« Quelle heure est-il, Bastien ? »', sujet: 'heure', suite: [
+        { id: 'dole', ton: 'relancer', dit: '« Le dernier arrêt, c’était Dole ? »', table: 'heure.dole' }
+      ] },
+      { id: 'lits', dit: '« Les voitures-lits, c’est par où ? »', sujet: 'lits', suite: [
+        { id: 'soufflet', ton: 'relancer', dit: '« Ce soufflet qui claque, au fond ? »', table: 'lits.soufflet' }
+      ] },
+      { id: 'passagers', dit: '« Qui voyage, ce soir ? »', sujet: 'passagers', theme: 'les passagers', suite: [
+        { id: 'suisses', ton: 'relancer', dit: '« Les Suisses, là-bas ? »', table: 'passagers.suisses' },
+        { id: 'anglais', ton: 'humour', dit: '« Et ces Anglais qui chantent ? »', table: 'passagers.anglais' },
+        { id: 'medecin', ton: 'relancer', dit: '« Il y a un médecin, à bord ? »', table: 'passagers.medecin' }
+      ] },
+      { id: 'veuve', dit: '« Cette dame en noir, aux cartes, vous la connaissez ? »', sujet: 'veuve', suite: [
+        { id: 'lausanne', ton: 'relancer', dit: '« Elle va à Lausanne chaque mois ? »', table: 'veuve.lausanne' }
+      ] },
+      { id: 'train', dit: '« Nous aurons du retard ? »', sujet: 'train', suite: [
+        { id: 'lampes', ton: 'douter', dit: '« Les lampes vacillent. Vous avez vu ? »', table: 'train.lampes' },
+        { id: 'neige', ton: 'relancer', dit: '« Il neige, dehors ? »', table: 'train.neige' }
+      ] },
+      { id: 'police', ton: 'confier', dit: '« Il faudrait peut-être prévenir la police. »', sujet: 'police', suite: [
+        { id: 'vallorbe', ton: 'relancer', dit: '« À Vallorbe, il y aura des gendarmes ? »', table: 'police.vallorbe' },
+        { id: 'croire', ton: 'douter', dit: '« Et vous, vous me croyez ? »', table: 'police.croire' }
+      ] },
+      { id: 'manchette', sujet: 'manchette', dit: '« Vous n’auriez pas trouvé un bouton de manchette ? »', suite: [
+        { id: 'ici', ton: 'insister', dit: '« Ici, dans ce wagon. Cherchez bien. »', table: 'manchette.ici' },
+        { id: 'refuser', ton: 'reagir', dit: '« Peu importe. Oubliez ça. »', table: 'manchette.refuser' }
+      ] },
+      { id: 'statuette', dit: '« Une statuette verte, ça vous dit quelque chose ? »', sujet: 'statuette' },
+      { id: 'traces', dit: '« Ces traces d’eau, dans le couloir ? »', sujet: 'traces' },
+      { id: 'cuisine', ton: 'humour', dit: '« Et en cuisine, qu’est-ce qui est bon, ce soir ? »', sujet: 'cuisine' },
+      { id: 'docteur', dit: '« Ce médecin allemand, vous l’avez servi ? »', sujet: 'docteur', suite: [
+        { id: 'allemand', ton: 'relancer', dit: '« Comment s’appelle-t-il ? »', table: 'docteur.allemand' }
+      ] },
+      { id: 'guerre', ton: 'compatir', dit: '« Vous avez fait la guerre, Bastien ? »', sujet: 'guerre', suite: [
+        { id: 'verdun', ton: 'relancer', dit: '« Verdun ? »', table: 'guerre.verdun' }
+      ] },
+      { id: 'toimeme', sujet: 'toimeme', theme: 'Bastien', suite: [
+        { id: 'archiduc', ton: 'relancer', dit: '« Un archiduc ? »', table: 'toimeme.archiduc' },
+        { id: 'ministres', ton: 'relancer', dit: '« Des ministres, aussi ? »', table: 'toimeme.ministres' },
+        { id: 'pourboire', ton: 'humour', dit: '« Et le meilleur pourboire de votre vie ? »', table: 'toimeme.pourboire' }
+      ] },
+      { id: 'ours', ton: 'relancer', dit: '« Un ours, dans un wagon-restaurant ? »', sujet: 'ours', cond: demande('serveur', 'toimeme'), suite: [
+        { id: 'dompteur', ton: 'relancer', dit: '« Et son dompteur ? »', table: 'ours.dompteur' }
+      ] }
+    ];
+  });
+
+  // ---------------------------------------------------------------- Mme Irène Vasseur, la veuve aux cartes
+  P('veuve', function (n) {
+    n.adieu = '« Je vous laisse à vos cartes, madame. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 50, dit: 'Elle joue l’indifférence comme d’autres jouent du piano : avec beaucoup de travail. Elle sait quelque chose sur cette nuit. Elle attend de voir si vous méritez de l’apprendre.' }];
+    n.dialogue = [
+      { id: 'cartes', sujet: 'cartes', theme: 'les cartes', suite: [
+        { id: 'lune', ton: 'relancer', dit: '« La Lune ? »', table: 'cartes.lune' },
+        { id: 'pendu', ton: 'relancer', dit: '« Et le Pendu ? »', table: 'cartes.pendu' },
+        { id: 'maisondieu', ton: 'douter', dit: '« La Maison-Dieu, à l’envers ? »', table: 'cartes.maisondieu' }
+      ] },
+      { id: 'hommegris', sujet: 'hommegris', suite: [
+        { id: 'etangs', ton: 'relancer', dit: '« Une odeur d’étang ? »', table: 'hommegris.etangs' }
+      ] },
+      { id: 'serveur', sujet: 'serveur', suite: [
+        { id: 'patte', ton: 'relancer', dit: '« Qui lui a fait peur ? Qui l’a payé ? »', table: 'serveur.patte' }
+      ] },
+      { id: 'jouer', ton: 'geste', jet: 'chance_cartes', dit: '« Une partie, madame ? »', sujet: 'jouer' },
+      { id: 'train', dit: '« Vous allez loin, madame ? »', sujet: 'train', theme: 'sa sœur', suite: [
+        { id: 'soeur', ton: 'relancer', dit: '« Votre sœur refuse de mourir ? »', table: 'train.soeur' },
+        { id: 'heritage', ton: 'relancer', dit: '« Un héritage ? »', table: 'train.heritage' }
+      ] },
+      { id: 'cloche', ton: 'relancer', cond: demande('veuve', 'train'), dit: '« Et cette cloche, où est-elle ? »', sujet: 'cloche' },
+      { id: 'lac', dit: '« Le Léman, vous le connaissez bien ? »', sujet: 'lac', suite: [
+        { id: 'soeur2', ton: 'relancer', dit: '« Votre sœur vit au bord de l’eau ? »', table: 'lac.soeur' }
+      ] },
+      { id: 'passagers', dit: '« Qui voyage avec nous, à votre avis ? »', sujet: 'passagers', suite: [
+        { id: 'eveque', ton: 'relancer', dit: '« L’évêque ? »', table: 'passagers.eveque' },
+        { id: 'interessant', ton: 'douter', dit: '« Et pourquoi moi, le plus intéressant ? »', table: 'passagers.interessant' }
+      ] },
+      { id: 'docteur', dit: '« Ce médecin allemand, vous l’avez remarqué ? »', sujet: 'docteur', suite: [
+        { id: 'nerfs', ton: 'relancer', dit: '« Les nerfs, sa spécialité ? »', table: 'docteur.nerfs' }
+      ] },
+      { id: 'guerre', ton: 'compatir', dit: '« Vous avez perdu quelqu’un, à la guerre ? »', sujet: 'guerre', suite: [
+        { id: 'neveu', ton: 'compatir', dit: '« Votre neveu ? »', table: 'guerre.neveu' }
+      ] },
+      { id: 'manger', ton: 'question', dit: '« Que me conseillez-vous, ce soir ? »', sujet: 'manger', exclusif: true, suite: [
+        { id: 'tarte', ton: 'reagir', dit: '« La tarte, alors. »', table: 'manger.tarte' },
+        { id: 'rien', ton: 'reagir', dit: '« Rien, merci. »', table: 'manger.rien' }
+      ] },
+      { id: 'etat', ton: 'confier', dit: '« Je ne me sens pas très bien, madame. »', sujet: 'etat', suite: [
+        { id: 'boire', ton: 'reagir', dit: '« Un cognac, peut-être. »', table: 'etat.boire' }
+      ] },
+      { id: 'statuette', dit: '« Une statuette verte, ça vous dit quelque chose ? »', sujet: 'statuette' },
+      { id: 'heure', ton: 'question', dit: '« Quelle heure avez-vous ? »', sujet: 'heure' },
+      { id: 'flatter', ton: 'flatter', dit: '« Vous lisez les cartes mieux qu’une gitane de Séville, madame. »', sujet: 'flatter' }
+    ];
+  });
+
+  // ---------------------------------------------------------------- Paolo, le conducteur des voitures-lits
+  P('conducteur', function (n) {
+    n.adieu = '« Merci, Paolo. »';
+    n.voix = [{ comp: 'Psychologie', seuil: 40, dit: 'Il parle beaucoup pour ne rien dire, et ses yeux reviennent sans cesse à la porte du 7. Il a peur. Une pièce, ou une voix plus dure, et il parlera.' }];
+    n.dialogue = [
+      { id: 'ravel', sujet: 'ravel', suite: [
+        { id: 'eau', ton: 'relancer', dit: '« De l’eau sur le tapis ? »', table: 'ravel.eau' }
+      ] },
+      { id: 'hommegris', sujet: 'hommegris', suite: [
+        { id: 'poumons', ton: 'relancer', dit: '« Comment marchait-il ? »', table: 'hommegris.poumons' }
+      ] },
+      { id: 'argent', ton: 'geste', cond: argent(5), dit: '(Lui glisser un billet plié.) « Le 7, Paolo. Qu’est-ce qui s’y passe ? »', sujet: 'argent' },
+      { id: 'menacer', ton: 'menacer', dit: '« Ouvrez-moi le 7, Paolo, ou j’en parle à la Compagnie. Tout de suite. »', sujet: 'menacer' },
+      { id: 'cle', ton: 'question', dit: '« Vous pourriez m’ouvrir la porte du 7 ? »', sujet: 'cle' },
+      { id: 'traces', dit: '« Ces flaques, dans le couloir ? »', sujet: 'traces', suite: [
+        { id: 'rapport', ton: 'douter', dit: '« Un rapport, demain ? »', table: 'traces.rapport' }
+      ] },
+      { id: 'train', dit: '« Où en sommes-nous ? »', sujet: 'train', suite: [
+        { id: 'vallorbe', ton: 'relancer', dit: '« À Vallorbe, les douaniers fouillent ? »', table: 'train.vallorbe' },
+        { id: 'froid', ton: 'reagir', dit: '« Oui, il fait froid. Très froid. »', table: 'train.froid' }
+      ] },
+      { id: 'passagers', dit: '« Qui dort dans cette voiture ? »', sujet: 'passagers', theme: 'les passagers', suite: [
+        { id: 'eveque', ton: 'relancer', dit: '« Le 4 ? »', table: 'passagers.eveque' },
+        { id: 'docteur', ton: 'relancer', dit: '« Le 3, le médecin ? »', table: 'passagers.docteur' },
+        { id: 'couple', ton: 'humour', dit: '« Et le couple du 5 ? »', table: 'passagers.couple' },
+        { id: 'bebe', ton: 'relancer', dit: '« La dame du 2, avec son bébé ? »', table: 'passagers.bebe' },
+        { id: 'ronfleur', ton: 'relancer', dit: '« Et le 8, qui ronfle d’habitude ? »', table: 'passagers.ronfleur' }
+      ] },
+      { id: 'toimeme', ton: 'relancer', dit: '« D’où êtes-vous, Paolo ? »', sujet: 'toimeme', suite: [
+        { id: 'domodossola', ton: 'relancer', dit: '« Domodossola ? »', table: 'toimeme.domodossola' }
+      ] },
+      { id: 'etat', ton: 'confier', dit: '« Tout le monde a froid, ce soir. Pourquoi ? »', sujet: 'etat', suite: [
+        { id: 'froid', ton: 'relancer', dit: '« Depuis quand ? »', table: 'etat.froid' }
+      ] },
+      { id: 'guerre', ton: 'compatir', dit: '« Vous avez fait la guerre, Paolo ? »', sujet: 'guerre', suite: [
+        { id: 'isonzo', ton: 'relancer', dit: '« L’Isonzo ? »', table: 'guerre.isonzo' }
+      ] },
+      { id: 'police', ton: 'affirmer', dit: '« Vous avez fait votre rapport à la police ? »', sujet: 'police', suite: [
+        { id: 'rapport', ton: 'insister', dit: '« Vous ne l’avez pas fait, n’est-ce pas ? »', table: 'police.rapport' }
+      ] }
+    ];
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // =============================================================================
