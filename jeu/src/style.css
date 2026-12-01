@@ -533,7 +533,9 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .repliques { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; padding: 2px 4px; }
 .repliques[hidden] { display: none; }
 .rep { text-align: left; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 0; padding: 8px 12px; font-family: var(--body); font-size: 15px; line-height: 1.35; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, background .15s; }
-.rep:hover, .rep:focus-visible { border-color: var(--text); background: var(--surface2); }
+.rep:focus-visible { border-color: var(--text); background: var(--surface2); }
+@media (hover: hover) { .rep:hover { border-color: var(--text); background: var(--surface2); } }
+.rep:active { border-color: var(--text); background: var(--surface2); }
 .rep-tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .ton-jet .rep-tag { color: var(--red-hi); }
 .ton-metier { border-color: var(--muted); }
@@ -542,3 +544,43 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .ton-conflit .rep-tag { color: var(--red); }
 .ton-partir { color: var(--muted); border-style: dashed; }
 .line[hidden] { display: none; }
+.rep-bar { display: none; }
+.actions:empty { display: none; }
+
+/* en conversation : le dialogue garde toujours de la place ; les répliques rétrécissent (et défilent) avant le récit */
+body.dialogue .cmd { flex: 0 1 auto; min-height: 0; }
+body.dialogue .repliques { flex: 0 1 auto; min-height: 0; max-height: 42vh; }
+body.dialogue .story { min-height: 30vh; }
+body.dialogue .e-ask:last-child { display: none; }
+/* sur un téléphone : l'image devient un bandeau (le visage de l'interlocuteur), les jauges une seule ligne, les répliques se resserrent */
+@media (max-width: 700px), (max-height: 560px) {
+  body.dialogue .app { gap: 6px; }
+  body.dialogue .stage { width: calc(100% - 6px); aspect-ratio: auto; height: clamp(80px, 15vh, 130px); max-height: none; }
+  body.dialogue .stage canvas { object-position: 50% 4%; }
+  body.dialogue .where { display: none; }
+  body.dialogue .hud { padding: 7px 9px; }
+  body.dialogue .place { font-size: 13px; padding: 3px 8px 2px; box-shadow: 3px 3px 0 var(--ink); }
+  body.dialogue .clock { font-size: 11px; padding: 2px 6px; }
+  body.dialogue .sanstate { font-size: 11px; bottom: 5px; right: 9px; }
+  body.dialogue .stats { gap: 2px 10px; padding-top: 0; }
+  body.dialogue .stat { grid-template-columns: auto 1fr; gap: 0 6px; }
+  body.dialogue .stat .meter { display: none; }
+  body.dialogue .stat .k { font-size: 9.5px; }
+  body.dialogue .stat .v { font-size: 14px; }
+  body.dialogue .story { min-height: 38vh; }
+  body.dialogue .story::before { height: 10px; }
+  body.dialogue .log { padding-top: 10px; gap: 11px; }
+  body.dialogue .e-ask:last-child, body.dialogue .turn { display: none; }
+  body.dialogue .cmd { gap: 5px; }
+  body.dialogue .repliques { gap: 5px; padding: 0 2px 2px; max-height: none; }
+  body.dialogue .rep-bar {
+    display: flex; justify-content: space-between; align-items: center; flex: none; position: sticky; top: 0; z-index: 1;
+    background: var(--ink); color: var(--muted); border: 0; border-top: 1px solid var(--line); padding: 7px 4px 5px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+  }
+  body.dialogue .rep-bar .rep-fl { color: var(--text); }
+  body.dialogue .repliques.repliees .rep { display: none; }
+  body.dialogue .rep { display: block; padding: 7px 10px 8px; font-size: 14.5px; line-height: 1.32; flex: none; }
+  body.dialogue .rep-tag { display: block; font-size: 9.5px; margin-bottom: 1px; }
+  body.dialogue .e-npc { padding: 14px 13px 10px; }
+}

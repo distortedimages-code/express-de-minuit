@@ -116,7 +116,19 @@
     });
   }
   function pad(n) { return n < 10 ? '0' + n : String(n); }
-  function scrollDown() { logEl.scrollTop = logEl.scrollHeight; }
+  var ancre = null; // la dernière réplique du joueur, depuis son dernier choix
+  function scrollDown() {
+    var bas = logEl.scrollHeight;
+    // en conversation, sur un petit écran : on ne dépasse pas la dernière réplique du joueur, pour lire la réponse depuis son début
+    if (document.body.classList.contains('dialogue')) {
+      var m = ancre && ancre.parentNode === logEl ? ancre : null;
+      if (m) {
+        var haut = m.getBoundingClientRect().top - logEl.getBoundingClientRect().top + logEl.scrollTop - 10;
+        if (bas - logEl.clientHeight > haut) { logEl.scrollTop = Math.max(0, haut); return; }
+      }
+    }
+    logEl.scrollTop = bas;
+  }
   // un bouton peut dire pourquoi (« Aller : Scotland Yard », et dessous : ce qui vous y appelle)
   function libelle(c) { return esc(c.label) + (c.pourquoi ? '<span class="pq-why">' + esc(c.pourquoi) + '</span>' : ''); }
   function btn(label, cls, onClick) {
@@ -387,6 +399,7 @@
     var el = build(e);
     if (!el) { pump(); return; }
     logEl.appendChild(el);
+    if (e.t === 'player' && !chargement) ancre = el;
     // l'image dans le fil : après le nom du lieu, ou juste avant la première réplique de quelqu'un
     var vue = vueDe(e);
     if (vue) { if (e.t === 'npc') logEl.insertBefore(vue, el); else logEl.appendChild(vue); }
@@ -453,6 +466,8 @@
     sound.set(s.loc, st);
     // en conversation avec un personnage qui a ses répliques : pas de texte libre, des choix
     var dlg = !!(game.enDialogue && game.enDialogue()) && !s.ended;
+    // (le mode conversation : sur un petit écran, l'image devient un bandeau et les jauges une ligne)
+    if (document.body.classList.contains('dialogue') !== dlg) document.body.classList.toggle('dialogue', dlg);
     $('form').hidden = dlg;
     $('repliques').hidden = !dlg || !!s.pending || !!s.pendingPush;
     if (dlg && !s.pending && !s.pendingPush) repliquesUI();
@@ -466,12 +481,20 @@
     input.setAttribute('enterkeyhint', 'send');
     actions();
   }
+  var repRepliees = false;
   function repliquesUI() {
-    var box = $('repliques'); box.innerHTML = '';
-    game.repliques().forEach(function (r) {
+    var box = $('repliques'), liste = game.repliques(); box.innerHTML = '';
+    // une poignée pour replier les répliques et lire la conversation en entier (petits écrans)
+    var bar = document.createElement('button'); bar.type = 'button'; bar.className = 'rep-bar';
+    bar.setAttribute('aria-expanded', repRepliees ? 'false' : 'true');
+    bar.innerHTML = '<span>Vos répliques · ' + liste.length + '</span><span class="rep-fl">' + (repRepliees ? 'afficher ▴' : 'replier ▾') + '</span>';
+    bar.addEventListener('click', function () { repRepliees = !repRepliees; repliquesUI(); if (repRepliees) scrollDown(); });
+    box.appendChild(bar);
+    box.classList.toggle('repliees', repRepliees);
+    liste.forEach(function (r) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'rep ton-' + r.ton;
       b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit">' + esc(r.label) + '</span>';
-      b.addEventListener('click', function () { act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
+      b.addEventListener('click', function () { repRepliees = false; act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
       box.appendChild(b);
     });
     box.scrollTop = 0;
@@ -524,6 +547,7 @@
   function act(fn) {
     if (busy) return;
     skip();
+    ancre = null;
     fn();
     render();
     if (window.matchMedia && !window.matchMedia('(pointer: coarse)').matches) $('cmd').focus();

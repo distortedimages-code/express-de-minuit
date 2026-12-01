@@ -267,6 +267,8 @@ Avec un personnage qui a ses répliques (`npc.dialogue`), on ne tape plus rien :
 
 Un jet réussi ouvre des répliques cachées (une confidence, une piste). Un jet raté en ferme et en propose d'autres, qui suivent l'échec : le réceptionniste du Chelsea Arms refuse de bavarder, mais une demi-couronne sur le comptoir peut encore le décider. Rien n'est perdu pour toujours : ce qu'un échec a fermé peut se rouvrir plus tard (`rouvre`), et un personnage vexé (`boude`) refuse de vous recevoir quelques heures, pas davantage. Les répliques obéissent au registre des savoirs : rien n'apparaît dont on n'a pas eu vent.
 
+Sur un téléphone, la conversation passe en mode compact : l'image devient un bandeau qui montre le visage de l'interlocuteur, les jauges tiennent sur une ligne, et le récit garde toujours au moins un bon tiers de l'écran (ce sont les répliques qui rétrécissent et défilent). Après un choix, le fil s'arrête sur votre réplique, pour lire la réponse depuis son début, et la poignée « Vos répliques » replie la liste pour relire la conversation en entier.
+
 Le format est décrit en tête du bloc « les répliques » de `engine.js` ; le prototype est dans `dialogues_londres.js` (Smith et Beddows au banquet, l'inspecteur Fleming, le réceptionniste du Chelsea Arms). Avec les autres personnages, la conversation fonctionne encore à l'ancienne, en attendant leur conversion. `node jeu/tools/test_dialogues.js` parcourt chaque dialogue des centaines de fois : chaque réplique doit pouvoir être proposée, chaque jet réussi et raté, aucune réplique cachée ne doit apparaître avant d'être ouverte.
 
 ## Le registre des savoirs : ne jamais aborder ce dont on n'a pas eu vent
