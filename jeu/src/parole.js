@@ -1004,17 +1004,19 @@
         relance(api, f, id, m); saveMem(api, id, m); return true;
       }
       // 7. un sujet nommé : ce qu'il en sait, ce qu'il en pense, sinon ce que tout le monde en dit
-      var e = a.ents.filter(function (x) { return (f.sait && f.sait[x]) || (f.avis && f.avis[x]) || (scene.rumeurs && scene.rumeurs[x]); })[0] || a.ents[0];
+      // (ce que tout le monde en dit, mais pas d'un savoir dont le joueur n'a pas eu vent : il n'en parlerait pas)
+      var rumeur = function (x) { var r = scene.rumeurs && scene.rumeurs[x]; return r && !(scene.savoirs && scene.savoirs[x] && api.sait && !api.sait(x)) ? r : null; };
+      var e = a.ents.filter(function (x) { return (f.sait && f.sait[x]) || (f.avis && f.avis[x]) || rumeur(x); })[0] || a.ents[0];
       var cult = null; CULT.some(function (c) { if (c.re.test(a.t)) { cult = c; return true; } return false; });
       // « Paierai ? Connais pas » : un nom commun dont il n'a rien à dire n'est pas un nom propre inconnu ; on passe la main
-      var sansRien = e && !(f.sait && f.sait[e]) && !(f.avis && f.avis[e]) && !(scene.rumeurs && scene.rumeurs[e]);
+      var sansRien = e && !(f.sait && f.sait[e]) && !(f.avis && f.avis[e]) && !rumeur(e);
       if (sansRien && /^(le|la|les|l’|l'|un|une|des|du|de l’|de la|de l')\s?/i.test(label(e)) && !/^[A-ZÀ-Ý]/.test(nomDit(e))) e = null;
       if (e && !(cult && !(f.sait && f.sait[e]) && !(f.avis && f.avis[e]))) {
         m.last = e;
         var k = 'ent:' + e, nn = count(k), src = (a.type === 'avis' && f.avis && f.avis[e]) || (f.sait && f.sait[e]) || (f.avis && f.avis[e]);
-        if (!src && scene.rumeurs && scene.rumeurs[e]) { var ru = scene.rumeurs[e](api, f); if (ru) src = ru; }
+        if (!src && rumeur(e)) { var ru = rumeur(e)(api, f); if (ru) src = ru; }
         var line = src ? val(api, src, 'sait:' + id + ':' + e) : null;
-        if (!line && scene.rumeurs && scene.rumeurs[e]) { var ru2 = scene.rumeurs[e](api, f); if (ru2) line = val(api, ru2, 'ru:' + id + ':' + e); }
+        if (!line && rumeur(e)) { var ru2 = rumeur(e)(api, f); if (ru2) line = val(api, ru2, 'ru:' + id + ':' + e); }
         if (line) {
           m.lastSrc = (f.sait && f.sait[e]) ? 'sait:' + e : (f.avis && f.avis[e]) ? 'avis:' + e : null;
           say(nn > 1 ? val(api, Vx.deja, 'deja:' + id) + lowFirst(line.replace(/^« /, '')) : line, false);

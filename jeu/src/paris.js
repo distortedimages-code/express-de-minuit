@@ -781,6 +781,7 @@
     'gaudry/carte': 'libre', 'gaudry/fenalik': 'libre', 'gaudry/aide': 'libre', 'gaudry/horaires': 'libre',
     'remi/travail': 'libre', 'remi/engager': 'libre', 'remi/engager20': 'libre', 'remi/lui': 'libre', 'remi/fenalik': 'libre', 'remi/charenton': ['CHARENTON'],
     'brevin/malon': ['MALONNOM'], 'brevin/lieu': 'libre', 'brevin/lui': 'libre',
+    'action:ch_guimart': ['GUIMART'], 'action:ch_interner': ['GUIMART'],
     'rogniat/leroux': 'libre', 'rogniat/registres': 'libre', 'rogniat/delplace': 'libre', 'rogniat/caisses': 'libre', 'rogniat/guimart': ['GUIMART'],
     'leroux/asile': 'libre', 'leroux/fenalik': ['RIGAULT|REGISTRE|CAHIER'], 'leroux/delplace': ['DELPLACE'], 'leroux/guimart': ['GUIMART'],
     'mandrin/delplace': ['DELPLACE'], 'mandrin/patient': { sait: ['DELPLACE'], apprend: ['GUIMART'] }, 'mandrin/parole': ['DELPLACE'], 'mandrin/guimart': ['GUIMART'],

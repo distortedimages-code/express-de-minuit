@@ -1907,6 +1907,7 @@
         return;
       }
       s.talk = npcId;
+      if (npc.dialogue) { var Rt = repEtat(npcId); Rt.fil = null; Rt.session = (Rt.session || 0) + 1; }
       var first = !st.met;
       st.met = true;
       if (st.closedUntil >= 0 && st.patience <= 0) {
@@ -1922,6 +1923,7 @@
         apprendDe(npc); // le rencontrer, c'est savoir qui il est (« Randolph Alexis, pour vous servir »)
         talkMode = null;
       }
+      if (npc.dialogue && npc.voix && s.talk === npcId) repVoix(npc, npc.voix, repEtat(npcId)); // les voix intérieures, dès l'abord
       if (p && s.talk === npcId) {
         // « je l'ai vu » : « l' » ne désigne quelqu'un, pour ce personnage, que si on en a déjà parlé avec lui
         var horsTerrain = p.pronom && !abordes(npcId)[p.pronom] ? p.pronom : null;
@@ -2715,13 +2717,101 @@
     //   ferme, humeur, apprend, recit, fait, fin, boude }), humeur, apprend, fait, fin }.
     // Un jet réussi ouvre des répliques, un jet raté en ferme et en propose d'autres, qui suivent l'échec.
     var METIER_NOM = { antiquaire: 'Antiquaire', archeologue: 'Archéologue', avocat: 'Avocat', detective: 'Détective', dilettante: 'Dilettante', ecrivain: 'Écrivain', journaliste: 'Journaliste', medecin: 'Médecin', parapsychologue: 'Parapsychologue', professeur: 'Professeur' };
-    var TON_NOM = { question: 'Question', conflit: 'Conflit', charme: 'Charme', ruse: 'Ruse', geste: 'Geste', silence: 'Silence', partir: 'Partir' };
-    function repEtat(id) { var st = npcState(id); return st.rep || (st.rep = { dit: {}, issue: {}, ferme: {}, ouvert: {} }); }
+    //
+    // Façon Disco Elysium :
+    // - les fils : une réplique (ou l'issue d'un jet) peut avoir une suite (suite: [répliques]) ; on n'a plus alors que
+    //   les choix de ce fil. Après une réplique sans suite, on reste dans le fil tant qu'il reste à dire, puis on remonte
+    //   d'un cran, jusqu'à la liste ; « Changer de sujet » y ramène tout de suite (sauf si le fil est oblige). Un fil
+    //   exclusif se referme après un seul choix ; clot: true sur une réplique ramène à la liste. Un fil quitté en route se
+    //   rouvre depuis sa réplique (« Revenons à … », ou retour: '« … »'). Une réplique de fil reçoit l'identifiant
+    //   parent.enfant (parent.ok.enfant après un jet) ; theme: 'la vendetta' nomme le fil dans l'interface.
+    // - les voix intérieures (voix: [{ comp, seuil, dit, ouvre, apprend, fait, cond, sait }] ou { metier, dit }) :
+    //   une compétence assez haute parle d'elle-même, sans jet, après la réponse ; npc.voix au début et après chaque échange.
+    // - les jets blancs se retentent à la conversation suivante (au moins reessai minutes plus tard, 30 par défaut) ;
+    //   un jet rouge (rouge: true) ne se joue qu'une fois.
+    var TON_NOM = { question: 'Question', conflit: 'Conflit', charme: 'Charme', ruse: 'Ruse', geste: 'Geste', silence: 'Silence', partir: 'Partir',
+      affirmer: 'Affirmer', compatir: 'Compatir', humour: 'Plaisanter', douter: 'Douter', relancer: 'Relancer', confier: 'Confier', mentir: 'Mentir',
+      menacer: 'Menacer', reagir: 'Réagir', avouer: 'Avouer', flatter: 'Flatter', insister: 'Insister', autre: 'Autre sujet', revenir: 'Revenir' };
+    var DIFF_NOM = { difficile: 'difficile', extreme: 'extrême' };
+    function repEtat(id) {
+      var st = npcState(id), R = st.rep || (st.rep = { dit: {}, issue: {}, ferme: {}, ouvert: {} });
+      if (!R.reessai) R.reessai = {}; if (!R.voix) R.voix = {}; if (!R.ouvreFil) R.ouvreFil = {};
+      return R;
+    }
+    // l'arbre d'un dialogue : les fils rangés une fois pour toutes, chaque réplique sous son identifiant complet
+    function repArbre(npc) {
+      if (npc._arbre && npc._arbre.src === npc.dialogue) return npc._arbre;
+      var A = { src: npc.dialogue, tous: {}, suites: {}, themes: {}, oblige: {}, exclusif: {}, parent: {} };
+      (function ranger(liste, cle, theme) {
+        A.suites[cle] = liste; A.themes[cle] = theme || '';
+        liste.forEach(function (x) {
+          if (x._loc === undefined) { x._loc = x.id; if (cle) x.id = cle + '.' + x.id; }
+          x._dans = cle; A.tous[x.id] = x;
+          var th = x.theme || theme;
+          if (x.suite) { if (x.oblige) A.oblige[x.id] = 1; if (x.exclusif) A.exclusif[x.id] = 1; A.parent[x.id] = cle; ranger(x.suite, x.id, th); }
+          ['ok', 'ko', 'extreme', 'fumble'].forEach(function (k) {
+            var o = x[k]; if (!o || typeof o !== 'object' || !o.suite) return;
+            o._cle = x.id + '.' + k; if (o.oblige) A.oblige[o._cle] = 1; if (o.exclusif) A.exclusif[o._cle] = 1; A.parent[o._cle] = cle;
+            ranger(o.suite, o._cle, o.theme || th);
+          });
+        });
+      })(npc.dialogue || [], '', '');
+      return (npc._arbre = A);
+    }
+    function repDe(npc, id) { return repArbre(npc).tous[id] || null; }
+    function repTexte(x, R) { return (x.redit && repRetente(x, R)) ? x.redit : x.dit; }
+    // ce qui reste à dire dans un fil (rien, si le fil est exclusif et entamé)
+    function repReste(npc, k, R) {
+      var A = repArbre(npc), l = A.suites[k] || [];
+      if (A.exclusif[k] && l.some(function (c) { return R.dit[c.id]; })) return [];
+      return l.filter(function (c) { return repDispo(npc, c, R); });
+    }
+    // une réplique déjà dite dont le fil a été quitté en route : on peut y revenir
+    function repReouvre(npc, x, R) {
+      // (la suite qu'elle a ouverte ; pour une partie d'avant les fils, celle qu'elle ouvrirait)
+      var k = R.ouvreFil[x.id];
+      if (!k && x.comp && R.issue[x.id]) { var o = R.issue[x.id] === 'ok' ? x.ok : x.ko; k = (o && o._cle) || (x.suite ? x.id : null); }
+      else if (!k && !x.comp && x.suite) k = x.id;
+      return k && repReste(npc, k, R).length ? k : null;
+    }
+    function repRevient(npc, x, R) { return R.dit[x.id] && !x.toujours && !repRetente(x, R) ? repReouvre(npc, x, R) : null; }
+    function repTexteRetour(npc, x, k) {
+      if (x.retour) return x.retour;
+      var A = repArbre(npc), th = A.themes[k], ici = A.themes[x._dans || ''];
+      if (th && th !== ici) return '« Revenons ' + (/^le /.test(th) ? 'au ' + th.slice(3) : /^les /.test(th) ? 'aux ' + th.slice(4) : 'à ' + th) + '. »';
+      // un fil sans nom à lui : on rappelle la réplique qui l'avait ouvert
+      var mots = tokens(String(val(x.dit) || '')).replace(/\([^)]*\)/g, ' ').replace(/[«»]/g, ' ').trim().split(/\s+/);
+      return '(Revenir à : « ' + mots.slice(0, 7).join(' ') + (mots.length > 7 ? '…' : '') + ' »)';
+    }
+    function repRetente(x, R) { var q = R.reessai[x.id]; return !!(x.comp && !x.rouge && R.issue[x.id] === 'ko' && q && (R.session || 0) > q.session && s.min >= q.min); }
+    var NIV_VOIX = [[30, 'Facile'], [45, 'Moyen'], [60, 'Exigeant'], [75, 'Difficile'], [90, 'Redoutable'], [999, 'Légendaire']];
+    function repVoix(npc, liste, R) {
+      [].concat(liste || []).forEach(function (v, k) {
+        if (!v) return;
+        var cle = v.id || ((v.comp || v.metier || '') + ':' + String(typeof v.dit === 'string' ? v.dit : k).slice(0, 24));
+        if (R.voix[cle]) return;
+        if (v.cond && !val(v.cond)) return;
+        if (!exigences(v)) return;
+        if (v.metier && [].concat(v.metier).indexOf(s.pc.profession) < 0) return;
+        var nom, niv = '';
+        if (v.comp) {
+          var seuil = v.seuil || 50; if (skillValue(v.comp) < seuil) return;
+          nom = v.comp; niv = NIV_VOIX.filter(function (n) { return seuil <= n[0]; })[0][1];
+        } else if (v.metier) nom = METIER_NOM[s.pc.profession] || 'Métier';
+        else nom = v.nom || 'Intuition';
+        var t = val(v.dit); if (!t) return;
+        R.voix[cle] = 1;
+        log({ t: 'voix', who: nom, niveau: niv, x: tokens(String(t)) });
+        (v.ouvre || []).forEach(function (o) { R.ouvert[o] = 1; delete R.ferme[o]; });
+        if (v.apprend) apprendre(val(v.apprend));
+        if (v.fait) v.fait(api);
+      });
+    }
     function enDialogue() { var n = s.talk && scene.npcs[s.talk]; return !!(n && n.dialogue); }
     function val(v) { try { return typeof v === 'function' ? v(api) : v; } catch (e) { return null; } }
     function repVue(R, k) { var m = /^(.+):(ok|ko)$/.exec(k); return m ? R.issue[m[1]] === m[2] : !!R.dit[k]; }
     function repDispo(npc, x, R) {
-      if (R.dit[x.id] && !x.toujours) return false;
+      if (R.dit[x.id] && !x.toujours && !repRetente(x, R) && !repReouvre(npc, x, R)) return false;
       if (R.ferme[x.id]) { if (x.rouvre && val(x.rouvre)) delete R.ferme[x.id]; else return false; }
       if (x.cache && !R.ouvert[x.id]) return false;
       if (x.apres && ![].concat(x.apres).every(function (k) { return repVue(R, k); })) return false;
@@ -2734,7 +2824,17 @@
     }
     function repAdieu(npc) { return { id: '_partir', ton: 'partir', dit: npc.adieu || '« Je ne vous retiens pas davantage. »' }; }
     function repListe(npc) {
-      var R = repEtat(npc.id), l = (npc.dialogue || []).filter(function (x) { return repDispo(npc, x, R); });
+      var A = repArbre(npc), R = repEtat(npc.id);
+      // le fil en cours ; s'il n'y a plus rien à y dire, on remonte d'un cran
+      while (R.fil && A.suites[R.fil]) {
+        var f = repReste(npc, R.fil, R);
+        if (f.length) { if (!A.oblige[R.fil]) f.push({ id: '_autre', ton: 'autre', dit: '(Changer de sujet.)' }); return f; }
+        R.fil = A.parent[R.fil] || null;
+      }
+      R.fil = null;
+      var l = (npc.dialogue || []).filter(function (x) { return repDispo(npc, x, R); });
+      // un jet blanc raté au fond d'un fil revient dans la liste, à la conversation suivante
+      Object.keys(A.tous).forEach(function (k) { var x = A.tous[k]; if (x._dans && repRetente(x, R) && repDispo(npc, x, R)) l.push(x); });
       if (!l.some(function (x) { return x.ton === 'partir'; })) l.push(repAdieu(npc));
       return l;
     }
@@ -2744,15 +2844,20 @@
     }
     function repliques() {
       var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return [];
-      var hum = s.flags['humeur:' + npc.id] || 0;
-      return repListe(npc).map(function (x) {
+      var hum = s.flags['humeur:' + npc.id] || 0, R = repEtat(npc.id), liste = repListe(npc), fil = !!R.fil;
+      return liste.map(function (x) {
         var tag = [];
         if (x.metier) tag.push(METIER_NOM[s.pc.profession] || 'Métier');
-        if (x.comp && (x.ton === 'conflit' || x.ton === 'ruse')) tag.push(TON_NOM[x.ton]);
-        if (x.comp) tag.push(x.comp + ' · ' + repChance(x) + ' %' + (SOCIAL[x.comp] && hum > 0 ? ' · dé bonus' : SOCIAL[x.comp] && hum < 0 ? ' · dé malus' : ''));
-        else if (!x.metier && TON_NOM[x.ton]) tag.push(TON_NOM[x.ton]);
-        else if (!x.metier) tag.push('Question');
-        return { label: tokens(String(val(x.dit) || '')), replique: x.id, tag: tag.join(' · '), ton: x.comp ? (x.ton === 'conflit' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || 'question')) };
+        if (x.comp && TON_NOM[x.ton] && x.ton !== 'question' && TON_NOM[x.ton] !== x.comp) tag.push(TON_NOM[x.ton]);
+        if (x.comp) {
+          tag.push(x.comp + (DIFF_NOM[x.diff] ? ' ' + DIFF_NOM[x.diff] : '') + ' · ' + repChance(x) + ' %' + (SOCIAL[x.comp] && hum > 0 ? ' · dé bonus' : SOCIAL[x.comp] && hum < 0 ? ' · dé malus' : ''));
+          if (x.rouge) tag.push('jet rouge'); else if (repRetente(x, R)) tag.push('nouvel essai');
+        }
+        else if (!x.metier) tag.push(TON_NOM[x.ton] || (fil ? 'Répondre' : 'Question'));
+        var ton = x.comp ? (x.rouge ? 'rouge' : x.ton === 'conflit' || x.ton === 'menacer' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || (fil ? 'reagir' : 'question')));
+        var re = repRevient(npc, x, R);
+        if (re) return { label: tokens(String(repTexteRetour(npc, x, re))), replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil };
+        return { label: tokens(String(val(repTexte(x, R)) || '')), replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
       });
     }
     function repHumeur(id, d) { var k = 'humeur:' + id, v = (s.flags[k] || 0) + d; s.flags[k] = Math.max(-2, Math.min(2, v)); }
@@ -2764,6 +2869,7 @@
         if (o.sujet) { talkMode = null; runTopic(npc, o.sujet, parse(lex, '', scene.phrases)); talkMode = 'raw'; }
         else if (o.r) { var t = val(o.r); if (t) api.npc(npc.id, t); }
         if (o.recit) { var nar = val(o.recit); if (nar) api.say(nar); } // un temps de récit (pas « dit » : c'est la réplique du joueur)
+        if (o.voix) repVoix(npc, o.voix, R);
         (o.ouvre || []).forEach(function (k) { R.ouvert[k] = 1; delete R.ferme[k]; });
         (o.ferme || []).forEach(function (k) { R.ferme[k] = 1; });
         if (o.humeur) repHumeur(npc.id, o.humeur);
@@ -2778,11 +2884,13 @@
       var npc = s.talk && scene.npcs[s.talk]; if (!npc || !npc.dialogue || s.pending) return false;
       var l = repListe(npc), x = l.filter(function (r) { return r.id === id; })[0];
       if (!x) return false;
-      var R = repEtat(npc.id);
+      var R = repEtat(npc.id), re = repRevient(npc, x, R);
       // une réplique entre guillemets se dit (l'interface remet les guillemets) ; un geste entre parenthèses se fait
-      var dx = tokens(String(val(x.dit) || '')).trim(), parle = /^«[^«»]*»$/.test(dx);
+      var dx = tokens(String(re ? repTexteRetour(npc, x, re) : (val(repTexte(x, R)) || ''))).trim(), parle = /^«[^«»]*»$/.test(dx);
       log({ t: 'player', x: parle ? dx.replace(/^«\s*/, '').replace(/\s*»$/, '') : dx.replace(/^\((.*)\)$/, '$1'), said: parle }); s.turn++; s.tick = scene.talkTick || 1;
-      if (id === '_partir') { api.endTalk(); afterTurn(); finish(); return true; }
+      if (id === '_partir') { R.fil = null; api.endTalk(); afterTurn(); finish(); return true; }
+      if (id === '_autre') { R.fil = null; afterTurn(); finish(); return true; }
+      if (re) { R.fil = re; afterTurn(); finish(); return true; } // on reprend le fil là où on l'avait laissé
       R.dit[id] = (R.dit[id] || 0) + 1;
       if (x.humeur) repHumeur(npc.id, x.humeur);
       if (x.comp) {
@@ -2790,16 +2898,28 @@
         if (!scene.checks[cid]) scene.checks[cid] = { skill: x.comp, why: x.pourquoi || '', resolve: function (api2, r) { ((api2 && api2._repResolve) || repResolve)(r); } };
         s.repJet = { npc: npc.id, id: id };
         api.check(cid, { diff: x.diff || 'normal' });
-      } else repSuite(npc, x, R);
+      } else { repSuite(npc, x, R); repFil(npc, x, null, R); }
       afterTurn(); finish(); return true;
+    }
+    // où en est le fil après une réplique (et l'issue de son jet)
+    function repFil(npc, x, o, R) {
+      if (s.talk !== npc.id) { R.fil = null; return; }
+      var A = repArbre(npc), d = (o && typeof o === 'object' && o.suite) ? o._cle : (x.suite ? x.id : null);
+      if (d) { R.fil = d; R.ouvreFil[x.id] = d; }            // on descend dans le fil qu'elle ouvre
+      else if (x.clot) R.fil = null;                         // retour à la liste
+      else { var K = x._dans || null; R.fil = K && A.exclusif[K] ? (A.parent[K] || null) : K; } // on reste (repListe remontera)
+      repVoix(npc, npc.voix, R);
     }
     function repResolve(r) {
       var j = s.repJet; s.repJet = null; if (!j) return;
-      var npc = scene.npcs[j.npc], x = npc && (npc.dialogue || []).filter(function (d) { return d.id === j.id; })[0];
+      var npc = scene.npcs[j.npc], x = npc && repDe(npc, j.id);
       if (!x) return;
       var R = repEtat(npc.id);
       R.issue[x.id] = r.success ? 'ok' : 'ko';
-      repSuite(npc, r.success ? (r.level >= 4 && x.extreme ? x.extreme : x.ok) : (r.level === 0 && x.fumble ? x.fumble : x.ko), R);
+      if (r.success) delete R.reessai[x.id];
+      else if (!x.rouge) R.reessai[x.id] = { session: R.session || 0, min: s.min + (x.reessai || 30) };
+      var o = r.success ? (r.level >= 4 && x.extreme ? x.extreme : x.ok) : (r.level === 0 && x.fumble ? x.fumble : x.ko);
+      repSuite(npc, o, R); repFil(npc, x, o, R);
     }
     function choose(chip) {
       if (s.ended) return;
@@ -2926,6 +3046,9 @@
       suggestionsParole: function (n, mode) { return s.talk ? suggestionsParole(n, mode) : []; },
       repliques: function () { return repliques(); },
       enDialogue: function () { return enDialogue(); },
+      filTheme: function () { var n = s.talk && scene.npcs[s.talk]; if (!n || !n.dialogue) return ''; var R = repEtat(n.id); return R.fil ? (repArbre(n).themes[R.fil] || 'ce sujet') : ''; },
+      repDe: function (npcId, id) { var n = scene.npcs[npcId]; return n && n.dialogue ? repDe(n, id) : null; },
+      repArbre: function (npcId) { var n = scene.npcs[npcId]; return n && n.dialogue ? repArbre(n) : null; },
       reflexionPossible: function () { return !s.talk && !s.pending && !(s.flags.jidee !== undefined && s.min - s.flags.jidee < 180); },
       clock: function () { return fmtTime(s.min); },
       where: function () { return scene.where ? scene.where(s.min, s) : ''; },

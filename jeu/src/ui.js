@@ -144,6 +144,8 @@
     switch (e.t) {
       case 'title': d.innerHTML = '<div class="t">' + esc(e.x) + '</div><div class="s">' + esc(e.sub) + '</div>'; break;
       case 'narr': case 'event': case 'intrusion': d.innerHTML = rich(e.x); break;
+      // une voix intérieure : une compétence de l'investigateur qui parle d'elle-même (façon Disco Elysium)
+      case 'voix': d.innerHTML = '<span class="vx-who">' + esc(e.who) + '</span>' + (e.niveau ? '<span class="vx-niv">[' + esc(e.niveau) + ' : réussite]</span>' : '') + '<span class="vx-x">' + rich(e.x) + '</span>'; break;
       case 'player': d.textContent = e.x; if (e.said) d.classList.add('said'); if (e.mj) { d.classList.add('mj'); d.title = e.chip || ''; } break;
       case 'npc': d.dataset.who = e.who; d.innerHTML = '<span class="who">' + esc(e.name) + '</span>' + rich(e.x); break;
       case 'sys': case 'push': case 'item': d.textContent = e.x; if (e.t === 'item') objetVu({ item: e.x }); break;
@@ -238,7 +240,7 @@
     (function walk(n) {
       for (var c = n.firstChild; c; c = c.nextSibling) {
         if (c.nodeType === 3) nodes.push(c);
-        else if (!(c.classList && c.classList.contains('who'))) walk(c);
+        else if (!(c.classList && (c.classList.contains('who') || c.classList.contains('vx-who') || c.classList.contains('vx-niv')))) walk(c);
       }
     })(el);
     var texts = nodes.map(function (n) { return n.nodeValue; });
@@ -258,7 +260,7 @@
       if (i >= nodes.length) { clearInterval(typingTimer); typingTimer = null; done(); }
     }, 16);
   }
-  var TYPED = { narr: 1, npc: 1, event: 1, intrusion: 1, sys: 1, push: 1 };
+  var TYPED = { narr: 1, npc: 1, event: 1, intrusion: 1, sys: 1, push: 1, voix: 1 };
 
   // ---------------------------------------------------------------- les illustrations dans le fil
   // Le décor quand on arrive quelque part, le portrait quand quelqu'un prend la parole : même le clavier ouvert,
@@ -483,17 +485,18 @@
   }
   var repRepliees = false;
   function repliquesUI() {
-    var box = $('repliques'), liste = game.repliques(); box.innerHTML = '';
+    var box = $('repliques'), liste = game.repliques(), theme = game.filTheme ? game.filTheme() : ''; box.innerHTML = '';
+    box.classList.toggle('en-fil', !!theme);
     // une poignée pour replier les répliques et lire la conversation en entier (petits écrans)
     var bar = document.createElement('button'); bar.type = 'button'; bar.className = 'rep-bar';
     bar.setAttribute('aria-expanded', repRepliees ? 'false' : 'true');
-    bar.innerHTML = '<span>Vos répliques · ' + liste.length + '</span><span class="rep-fl">' + (repRepliees ? 'afficher ▴' : 'replier ▾') + '</span>';
+    bar.innerHTML = '<span>' + (theme ? 'Sur ' + esc(theme) : 'Vos répliques') + ' · ' + liste.length + '</span><span class="rep-fl">' + (repRepliees ? 'afficher ▴' : 'replier ▾') + '</span>';
     bar.addEventListener('click', function () { repRepliees = !repRepliees; repliquesUI(); if (repRepliees) scrollDown(); });
     box.appendChild(bar);
     box.classList.toggle('repliees', repRepliees);
     liste.forEach(function (r) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'rep ton-' + r.ton;
-      b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit">' + esc(r.label) + '</span>';
+      b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit"><b class="rep-n">' + (box.querySelectorAll('.rep').length + 1) + '.</b> ' + esc(r.label) + '</span>';
       b.addEventListener('click', function () { repRepliees = false; act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
       box.appendChild(b);
     });
@@ -916,6 +919,13 @@
   document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closePanels); });
   document.querySelectorAll('.overlay').forEach(function (o) { o.addEventListener('click', function (ev) { if (ev.target === o && o.id !== 'ovDice') closePanels(); }); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { if (!$('objet').hidden) fermerObjet(); else closePanels(); } });
+  // au clavier, comme dans Disco Elysium : 1 à 9 choisissent la réplique
+  document.addEventListener('keydown', function (ev) {
+    if (!/^[1-9]$/.test(ev.key) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var t = ev.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    var box = $('repliques'); if (!box || box.hidden || box.classList.contains('repliees')) return;
+    var b = box.querySelectorAll('.rep')[+ev.key - 1]; if (b) { ev.preventDefault(); b.click(); }
+  });
   $('objet').addEventListener('click', fermerObjet);
   $('btnSound').addEventListener('click', function () { toggleSound(); if (!soundOn) sound.stop(); });
   $('btnSound').textContent = 'Son : ' + (soundOn ? 'oui' : 'non');

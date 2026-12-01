@@ -543,6 +543,16 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .ton-conflit { border-color: var(--deep); }
 .ton-conflit .rep-tag { color: var(--red); }
 .ton-partir { color: var(--muted); border-style: dashed; }
+.ton-autre { color: var(--muted); border-style: dashed; }
+.ton-rouge { border-color: var(--red); background: rgba(196, 30, 42, .08); }
+.ton-rouge .rep-tag { color: var(--red-hi); }
+.rep-n { font-family: var(--mono); font-weight: 500; font-size: .85em; color: var(--muted); margin-right: 2px; }
+.repliques.en-fil { border-left: 2px solid var(--red); padding-left: 8px; }
+/* les voix intérieures : une compétence parle (façon Disco Elysium) */
+.e-voix { font-size: 15px; line-height: 1.45; color: #d9d3c8; padding-left: 12px; border-left: 2px solid var(--red); }
+.e-voix .vx-who { font-family: var(--mono); font-weight: 500; font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--red-hi); margin-right: 6px; }
+.e-voix .vx-niv { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; color: var(--muted); margin-right: 8px; }
+.e-voix .vx-x { font-style: italic; }
 .line[hidden] { display: none; }
 .rep-bar { display: none; }
 .actions:empty { display: none; }
