@@ -214,7 +214,7 @@
       txt: 'Le registre des objets trouvés est un roman de Londres : quatre cents parapluies, un dentier en or, un perroquet, un cercueil d’enfant, vide, « oublié dans un fiacre ». Rien qui ressemble à ce que vous cherchez. Vous en ressortez une demi-heure plus tard, étrangement mélancolique.' });
 
     // ----- l'ambassade de Turquie
-    L.idee('ambassade', { id: 'il_visa', kind: 'fausse', idea: 'Demander un visa pour Constantinople', time: 40,
+    L.idee('ambassade', { id: 'il_visa', kind: 'fausse', idea: 'Demander un visa pour Constantinople', time: 40, ideaCond: function (api) { return api.has('QUETE'); },
       txt: 'L’huissier vous remet quatre formulaires, en turc et en français, à remplir en trois exemplaires avec deux photographies. Le visa sera prêt dans trois semaines. Peut-être. « La situation est compliquée, à Lausanne », s’excuse-t-il, comme si c’était votre faute.' });
     L.idee('ambassade', { id: 'il_tiroir', kind: 'risque', idea: 'Ouvrir le tiroir du bureau quand l’attaché s’absente', time: 5,
       cond: function (api) { return api.npcs('mustapha').met; },
@@ -291,7 +291,7 @@
       txt: 'Vous marchez longtemps dans les labours, jusqu’à une ferme où un chien vous accueille et un fermier vous congédie. Personne n’a vu de train. Il n’y a pas de voie, ici. Il n’y en a jamais eu.' });
 
     // ----- la gare Victoria
-    L.idee('victoria', { id: 'il_baedeker', kind: 'fausse', idea: 'Acheter un guide de l’Europe centrale', time: 15, cout: 0.4,
+    L.idee('victoria', { id: 'il_baedeker', kind: 'fausse', idea: 'Acheter un guide de l’Europe centrale', time: 15, cout: 0.4, ideaCond: function (api) { return api.has('QUETE'); },
       txt: 'Le kiosque vend un Baedeker de l’Europe du Sud-Est, édition 1914 : les frontières n’existent plus, deux des pays non plus. Vous l’achetez quand même. Il pèse lourd dans la poche.' });
     L.idee('victoria', { id: 'il_porteur', kind: 'risque', idea: 'Suivre le porteur qui vous a regardé de travers', time: 40,
       avant: 'Vous le suivez entre les malles et les adieux, jusqu’aux quais de marchandises.',
