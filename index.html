@@ -298,6 +298,9 @@ form.line:focus-within { border-color: var(--red); box-shadow: 5px 5px 0 var(--r
 .die.spin { animation: tumble .14s steps(2) infinite; }
 @keyframes tumble { 50% { transform: skewX(-8deg) translate(-3px, 2px); color: var(--red); } }
 .dice-cap { font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.dice-table { width: 100%; height: 190px; display: block; border: 2px solid var(--text); box-shadow: 6px 6px 0 var(--red); background: #0c0908; }
+.dice-legend { display: flex; justify-content: space-around; width: 100%; font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: -4px; }
+.dice-skip { opacity: .6; margin-top: 0; }
 .dice-res { font-family: var(--display); font-size: 24px; letter-spacing: .03em; text-transform: uppercase; min-height: 1.3em; color: var(--red-hi); }
 
 /* écran-titre */
@@ -562,6 +565,12 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .ton-conflit .rep-tag { color: var(--red); }
 .ton-partir { color: var(--muted); border-style: dashed; }
 .ton-autre { color: var(--muted); border-style: dashed; }
+/* un sujet qui ouvre un fil : son titre, en petites capitales */
+.rep-titre .rep-dit { font-family: var(--mono); font-weight: 500; font-size: .86em; letter-spacing: .06em; text-transform: uppercase; }
+/* « Suite » : la réponse arrive par morceaux */
+.rep-suite { display: flex; justify-content: space-between; align-items: baseline; border-color: var(--text); }
+.rep-suite .rep-dit { font-family: var(--display); font-size: 20px; letter-spacing: .04em; text-transform: uppercase; }
+.e-npc.cont { padding-top: 10px; margin-top: -6px; }
 .ton-rouge { border-color: var(--red); background: rgba(196, 30, 42, .08); }
 .ton-rouge .rep-tag { color: var(--red-hi); }
 .rep-n { font-family: var(--mono); font-weight: 500; font-size: .85em; color: var(--muted); margin-right: 2px; }
@@ -609,6 +618,8 @@ body.dialogue .e-ask:last-child { display: none; }
   body.dialogue .rep-bar .rep-fl { color: var(--text); }
   body.dialogue .repliques.repliees .rep { display: none; }
   body.dialogue .rep { display: block; padding: 7px 10px 8px; font-size: 14.5px; line-height: 1.32; flex: none; }
+  body.dialogue .rep .rep-dit { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  body.dialogue .rep-suite { display: flex; }
   body.dialogue .rep-tag { display: block; font-size: 9.5px; margin-bottom: 1px; }
   body.dialogue .e-npc { padding: 14px 13px 10px; }
 }
@@ -684,8 +695,10 @@ body.dialogue .e-ask:last-child { display: none; }
 <div class="overlay dice-req" id="ovDice" hidden>
   <div class="panel dicebox" role="dialog" aria-modal="true" aria-labelledby="diceSkill">
     <div id="diceSkill" class="dice-cap"></div>
-    <div class="dice"><div><div class="die" id="dT">00</div><div class="dice-cap">dizaines</div></div><div><div class="die" id="dU">0</div><div class="dice-cap">unités</div></div></div>
-    <div class="dice-res" id="diceRes"></div>
+    <canvas class="dice-table" id="diceTable" aria-hidden="true"></canvas>
+    <div class="dice-legend" aria-hidden="true"><span>dizaines</span><span>unités</span></div>
+    <div class="dice-res" id="diceRes" aria-live="polite"></div>
+    <div class="dice-cap dice-skip">Toucher pour passer</div>
   </div>
 </div>
 
@@ -3535,6 +3548,9 @@ body.dialogue .e-ask:last-child { display: none; }
           r: function () { var v = f.moi.nom || f.moi.metier; v = typeof v === 'function' ? v(api) : v; return (Array.isArray(v) ? v[0] : v) || '…'; }, suite: fil });
         else if (tLui) l.push({ id: '_vous', dit: '« Parlez-moi un peu de vous. »', sujet: tLui.id });
       }
+      if (aSujets && f && typeof f.psy === 'string' && f.psy && !npc.sansPsy && !l.some(function (x) { return x.id === '_observer'; }))
+        l.push({ id: '_observer', comp: 'Psychologie', ton: 'silence', pourquoi: 'lire ce que cache votre interlocuteur', dit: '(L’observer attentivement.)',
+          redit: '(L’observer encore, plus attentivement.)', vu: f.psy, ok: {}, ko: {} });
       if (aSujets && f && f.relances && f.relances.length && !npc.sansRelances) f.relances.forEach(function (q, i) {
         if (!q || !q.q) return;
         l.push({ id: '_attendre' + i, ton: 'silence', dit: '(Ne rien dire, et attendre.)', apres: i ? '_attendre' + (i - 1) : null, r: q.q, exclusif: true, theme: 'sa question',
@@ -3581,9 +3597,7 @@ body.dialogue .e-ask:last-child { display: none; }
     // les voix d'un personnage : les siennes, et ce que la Psychologie lit chez lui (fiche.psy), s'il n'en a pas d'autre
     function voixDe(npc) {
       var v = (npc.voix || []).slice(), f = (scene.fiches || {})[npc.id];
-      if (f && typeof f.psy === 'string' && f.psy && !v.some(function (x) { return x && x.comp === 'Psychologie'; }) && !npc.sansPsy)
-        v.push({ id: '_psy', comp: 'Psychologie', seuil: 55, dit: f.psy });
-      return v;
+      return v; // (ce que la fiche dit de lui se gagne maintenant au jet : « (L'observer attentivement.) »)
     }
     var REP_VOUS = [['origine', 'relancer', '« D’où êtes-vous, à l’origine ? »'], ['famille', 'compatir', '« Vous avez de la famille ? »'],
       ['metier', 'relancer', '« Et votre métier, il vous plaît ? »'], ['guerre', 'douter', '« Vous avez fait la guerre ? »'],
@@ -3627,6 +3641,33 @@ body.dialogue .e-ask:last-child { display: none; }
     }
     function repRetente(x, R) { var q = R.reessai[x.id]; return !!(x.comp && !x.rouge && R.issue[x.id] === 'ko' && q && (R.session || 0) > q.session && s.min >= q.min); }
     var NIV_VOIX = [[30, 'Facile'], [45, 'Moyen'], [60, 'Exigeant'], [75, 'Difficile'], [90, 'Redoutable'], [999, 'Légendaire']];
+    // ----- les voix après un jet -----
+    // Un jet en conversation fait parler la compétence : réussi, ce qu'elle a vu (vu: '…') ; raté, une fausse piste
+    // (leurre: '…', ou une réserve propre à la compétence). Sans étiquette, dans les deux cas : la voix ne dit pas si
+    // elle a raison. Pour une réplique à jet (vu, leurre sur la réplique) ou un jet de sujet (vu, leurre sur le jet).
+    var LEURRES = {
+      'Psychologie': ['Rien à lire. Le regard ne fuit pas, la voix ne tremble pas. Vous cherchez une faille qui n’existe pas.', 'Tout sonne juste. Une gêne, peut-être, mais c’est votre question qui gêne, pas la réponse.', 'Aucune ruse là-dedans. De la fatigue, de l’ennui, et l’envie que vous partiez. Rien de plus.', 'Un visage ouvert comme un livre. Et le livre est sans intérêt.'],
+      'Charme': ['Presque. Un sourire de plus, et la porte s’ouvrait. La prochaine fois, ce sera la bonne.', 'La glace est rompue, vous le sentez. Il suffira d’y revenir.', 'Ce sourire poli, c’est déjà de la sympathie. Ça se cultive.'],
+      'Baratin': ['Il a mordu, vous le voyez bien. Il fait seulement semblant de ne pas y croire.', 'Presque. Encore un détail, une date, un nom, et c’était fait.', 'Votre histoire tenait debout. C’est le moment qui était mal choisi.'],
+      'Persuasion': ['L’argument a porté. Il lui faut seulement le temps de s’en convaincre lui-même.', 'Presque. Il cherche encore une raison de dire oui.'],
+      'Intimidation': ['La menace a porté : regardez ces épaules. La prochaine fois, ça cédera.', 'Personne ne résiste longtemps à ce ton-là. Encore un effort.'],
+      'Trouver Objet Caché': ['Rien. Un intérieur en ordre, presque maniaque, où chaque chose est à sa place. Quelqu’un de soigneux, voilà tout.', 'Rien d’anormal. Des meubles, des papiers, de la poussière. Une vie banale.', 'Rien qui accroche l’œil. Vous avez déjà tout vu.'],
+      'Écouter': ['Rien que le bruit de la ville, et votre propre cœur.', 'Un craquement : la maison qui travaille. Rien de plus.'],
+      'Médecine': ['Une mauvaise mine, comme tout le monde en janvier. Rien de clinique.', 'Fatigue, mauvais sommeil, trop de café. Le diagnostic de la moitié de l’Europe.'],
+      'Occultisme': ['Des superstitions de grand-mère. Rien qui mérite qu’on s’y arrête.', 'Du folklore, joliment raconté. Rien de plus.'],
+      'Histoire': ['Une vieille histoire sans importance. Vous la rangez dans un coin de votre tête.'],
+      'Évaluation': ['De la camelote bien présentée. Rien qui vaille la peine.', 'Une belle copie, du siècle dernier. Sans mystère.'],
+      'Crédit': ['Votre nom n’a fait aucun effet. Ou alors il cache bien son jeu.', 'Il vous a reconnu. Il fera ce qu’il faut, à sa façon.'],
+      'Bibliothèque': ['Rien dans les fiches. Ce n’est sans doute pas ici qu’il faut chercher.']
+    };
+    function voixJet(skill, res, vu, leurre, cle) {
+      var nom = ({ INT: 'Intuition', POU: 'Volonté', CHANCE: 'Chance', EDU: 'Connaissance', APP: 'Apparence' })[skill] || skill, t;
+      if (res.success) t = val(vu);
+      else if (leurre !== undefined) t = val(leurre);
+      else { var pool = LEURRES[nom]; if (!pool) return; var h = 0; String(cle || nom).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) % 9973; }); t = pool[(h + (s.turn || 0)) % pool.length]; }
+      if (!t || repTrahit(t)) return;
+      log({ t: 'voix', who: nom, x: tokens(String(t)) });
+    }
     function repVoix(npc, liste, R) {
       [].concat(liste || []).forEach(function (v, k) {
         if (!v) return;
@@ -3688,6 +3729,7 @@ body.dialogue .e-ask:last-child { display: none; }
       // puis « parlez-moi de vous » et le silence ; à rang égal, l'ordre écrit
       var rang = function (x) {
         if (x.id === '_vous' || /^_attendre/.test(x.id)) return 3;
+        if (x.id === '_observer') return 1;
         if (x.auto || x.comp || x.jet || x.metier || x.ton === 'conflit' || x.ton === 'menacer' || x.important) return 0;
         var tp = x.sujet && (npc.topics || []).filter(function (t) { return t.id === x.sujet; })[0];
         return tp && tp.chip ? 0 : (x.dit && /^\(/.test(String(x.dit)) ? 1 : 2);
@@ -3702,7 +3744,7 @@ body.dialogue .e-ask:last-child { display: none; }
       R.plus = false;
       return aut.concat(part);
     }
-    var REP_MAX = 8;
+    var REP_MAX = 6;
     function repChance(x) {
       var v = skillValue(x.comp), d = x.diff === 'difficile' ? Math.floor(v / 2) : x.diff === 'extreme' ? Math.floor(v / 5) : v;
       return Math.max(1, Math.min(99, d));
@@ -3723,7 +3765,9 @@ body.dialogue .e-ask:last-child { display: none; }
         else if (!x.metier && !jx) tag.push(TON_NOM[x.ton] || (fil ? 'Répondre' : 'Question'));
         var ton = jx ? 'jet' : x.comp ? (x.rouge ? 'rouge' : x.ton === 'conflit' || x.ton === 'menacer' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || (fil ? 'reagir' : 'question')));
         var re = repRevient(npc, x, R);
-        if (re) return { label: tokens(String(repTexteRetour(npc, x, re))), replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil };
+        if (re) { var thr = repArbre(npc).themes[re]; return { label: thr ? '▸ ' + thr.charAt(0).toUpperCase() + thr.slice(1) : tokens(String(repTexteRetour(npc, x, re))), titre: !!thr, replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil }; }
+        // (dans la liste, un sujet qui ouvre un fil nommé se montre par son titre ; sa phrase se dit quand on le choisit)
+        if (!fil && x.suite && x.theme && !x.comp) return { label: '▸ ' + x.theme.charAt(0).toUpperCase() + x.theme.slice(1), titre: true, replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
         return { label: tokens(String(val(repTexte(x, R)) || '')), replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
       });
     }
@@ -3793,7 +3837,9 @@ body.dialogue .e-ask:last-child { display: none; }
       if (r.success) delete R.reessai[x.id];
       else if (!x.rouge) R.reessai[x.id] = { session: R.session || 0, min: s.min + (x.reessai || 30) };
       var o = r.success ? (r.level >= 4 && x.extreme ? x.extreme : x.ok) : (r.level === 0 && x.fumble ? x.fumble : x.ko);
-      repSuite(npc, o, R); repFil(npc, x, o, R);
+      repSuite(npc, o, R);
+      if (s.talk === npc.id || !o || !o.fin) voixJet(x.comp, r, x.vu, x.leurre, npc.id + ':' + x.id);
+      repFil(npc, x, o, R);
     }
     function choose(chip) {
       if (s.ended) return;
@@ -3874,7 +3920,10 @@ body.dialogue .e-ask:last-child { display: none; }
         res.loss = loss;
       }
       s.tick = 0;
+      var parleA = s.talk;
       chk.resolve(api, res);
+      // (un jet de sujet, en conversation : la compétence parle ; les répliques à jet ont déjà eu la leur)
+      if (parleA && chk.skill !== 'SAN' && !/^rep:/.test(pd.id) && !s.ended) voixJet(chk.skill, res, chk.vu, chk.leurre, pd.id);
       if (!success && chk.push && !pd.pushed && level > 0 && !s.ended) {
         s.pendingPush = { id: pd.id, diff: pd.diff };
         log({ t: 'push', x: chk.push });
@@ -7321,7 +7370,7 @@ body.dialogue .e-ask:last-child { display: none; }
     'fleming/meurtres': ['MEURTRES'], 'fleming/smith': 'libre', 'fleming/aide': 'libre',
     'rigby/incendie': ['INCENDIE'], 'rigby/beddows': ['INCENDIE'], 'rigby/makryat': ['MEURTRES'], 'rigby/cocher': 'libre',
     'chelseaclerk/quoi': { libre: true, apprend: ['MEURTRES'] }, 'chelseaclerk/meurtres': ['MEURTRES'], 'chelseaclerk/femme': ['MEURTRES'], 'chelseaclerk/cle': 'libre',
-    'mustapha/makryat': ['MAKRYAT'], 'mustapha/presse': ['MEURTRES'], 'mustapha/cafe': 'libre', 'mustapha/mosquee': ['MOSQUEE'],
+    'mustapha/makryat': ['MAKRYAT'], 'mustapha/presse': ['MEURTRES'], 'mustapha/cafe': ['MAKRYAT'], 'mustapha/mosquee': ['MOSQUEE'],
     'voisin/vieux': 'libre', 'voisin/photos': ['MEURTRES'], 'voisin/cle': 'libre', 'voisin/client': { libre: true, apprend: ['STOKE'] },
     'atkins/soir': 'libre', 'atkins/lui': 'libre', 'atkins/maquette': 'libre', 'atkins/police': 'libre', 'atkins/payer': 'libre', 'atkins/vane': 'libre',
     'sergent/stanley': 'libre', 'sergent/credit': 'libre',
@@ -7894,6 +7943,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
       if (!api.item(CLE) || !nuit || api.flag('ch14Vue')) { if (api.item(CLE) && !nuit && !api.flag('ch14Vue')) api.say('Avec un agent dans l’escalier ? Il faudrait revenir quand l’hôtel dort.'); r0(api, p); return; }
       api.flag('ch14Vue', true); api.time(20);
       api.say('Passé minuit, l’agent a disparu et le veilleur ronfle. La clé tourne dans la serrure du 14, sous les scellés que vous décollez du bout de l’ongle.');
+      if (!api.sait('MEURTRES')) api.apprendre('MEURTRES'); // (les scellés, les trois lits, les taches : la chambre raconte ce qui s'y est passé)
       api.say('Trois lits. Sur le plancher, trois taches brunes que le savon n’a pas fait partir, alignées comme les marches d’un escalier. Dans la corbeille que la police a oubliée, un talon de reçu du télégraphe, rédigé en français : « Gare de Lyon, 2 janvier. »');
       if (!api.has('TELEGRAMME')) api.clue('TELEGRAMME');
       api.check('san_ch14');
@@ -12143,7 +12193,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     { id: 'makryat', garde: true, toujours: true, jet: 'persuasion_mustapha', ton: 'question',
       cond: function (api) { return !api.has('AGE') && api.flag('persMus') !== jour(api); },
       dit: '« Le dossier Makryat, monsieur l’attaché. J’ai besoin de savoir qui il est vraiment. »', redit: '« Le dossier Makryat. Je reviens vous le demander, monsieur l’attaché. »', sujet: 'makryat' },
-    { id: 'cafe', garde: true, jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
+    { id: 'cafe', garde: true, sait: ['MAKRYAT'], jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
       dit: '« Constantinople me manque, vous savez. Le Bosphore, le soir, et ce café qu’on boit debout. »', sujet: 'cafe' },
     { id: 'presse', dit: '« Nos journaux ne vous ménagent pas, cette semaine. »', sujet: 'presse', theme: 'les journaux', suite: [
       { id: 'republique', ton: 'relancer', dit: '« On se bat chez vous, dites-vous ? »',
@@ -12410,6 +12460,30 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
         r: '« Je ne sais pas, et je ne le lui ai pas demandé. On ne demande pas pourquoi aux gens qui pleurent dans une église. Ils le savent, ou ils viennent pour l’apprendre. »' }
     ] }
   ];
+
+  // ================================================================ ce que disent les compétences après un jet
+  // (vu : la réussite ; leurre : l'échec, une fausse piste dite du même ton)
+  function voixJet(npcId, id, vu, leurre) {
+    var n = L.npcs[npcId]; if (!n || !n.dialogue) return;
+    (function chercher(liste) { (liste || []).forEach(function (x) {
+      if ((x._loc || x.id) === id && x.comp) { if (vu) x.vu = vu; if (leurre) x.leurre = leurre; }
+      chercher(x.suite); ['ok', 'ko', 'extreme', 'fumble'].forEach(function (k) { if (x[k] && typeof x[k] === 'object') chercher(x[k].suite); });
+    }); })(n.dialogue);
+  }
+  voixJet('smith', 'secret', 'Il en meurt d’envie. Un homme qui veut vraiment garder un secret ne le tapote pas sur son nez.', 'Il n’a rien à dire, en vérité. Tout ce mystère, c’est du théâtre, pour faire salle comble.');
+  voixJet('smith', 'nerveux', 'Ses doigts pianotent sur la nappe, son regard revient sans cesse à la porte. Ce n’est pas du trac : il a peur.', 'Le trac, simplement. Trente ans d’estrade, et toujours ce petit pincement. C’en est presque attendrissant.');
+  voixJet('smith', 'prix', 'Il a pâli en parlant du vendeur. On ne pâlit pas pour une facture.', 'Des achats de vieux garçon, rien de plus : il s’ennuie, il collectionne, il en parle trop.');
+  voixJet('smith', 'passer', 'Il n’a pas dit « croire ». Il a dit « travailler ». Derrière ce mot, il y a des livres, des noms, des objets.', 'Une image de conférencier. Il parle de passer comme on parle de l’au-delà à un enterrement.');
+  voixJet('smith', 'peur', 'Le sourire s’est figé une seconde de trop. Il connaît cet homme, et il en a peur.', 'Un admirateur, sans doute. Smith en a des dizaines, et il les supporte avec la patience d’un vieux lion.');
+  voixJet('beddows', 'souci', 'Il redresse un couvert déjà droit. Un domestique parfait ne trahit jamais rien, sauf quand quelque chose l’a vraiment ébranlé.', 'Un domestique stylé, voilà tout. Ses soucis, ce sont le champagne trop tiède et les invités qui traînent.');
+  voixJet('fleming', 'vendetta', 'Il a souligné deux fois la même ligne de son dossier. Il ne croit pas un mot de ce que dit le Times, et il en souffre.', 'Il y croit, à sa vendetta. Un policier pressé, qui tient une histoire commode et ne la lâchera pas.');
+  voixJet('fleming', 'presser', 'Sa mâchoire s’est crispée. Ce n’est pas vous qui lui faites peur : ce sont ses supérieurs.', 'Un mur. Rien ne l’atteint, ni la menace ni la flatterie. Un vrai policier anglais.');
+  voixJet('chelseaclerk', 'mary', 'Ses épaules se sont relâchées d’un coup. Cet homme n’attendait qu’une chose : que quelqu’un lui demande comment il va.', 'Un homme sec, que rien ne touche. Il a déjà oublié les trois morts du deuxième étage.');
+  voixJet('chelseaclerk', 'fleming', 'Il a blêmi au nom de l’inspecteur. Il a peur de la police, plus que de l’assassin.', 'Il n’a pas cru un mot de votre histoire. Il ne croit jamais personne, c’est son métier.');
+  // les jets lancés par un sujet
+  var J = L.checks || {};
+  if (J.persuasion_mustapha) J.persuasion_mustapha.leurre = 'Il a failli céder : vous l’avez vu hésiter, la main posée sur le dossier. Une autre fois, peut-être.';
+  if (J.psy_alexis) { J.psy_alexis.leurre = 'Un vieil original, un peu fou, enfermé trop longtemps. Rien de plus inquiétant que cela.'; }
 
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -17204,7 +17278,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     { id: 'parole', garde: true, sujet: 'parole' },
     { id: 'guimart', garde: true, sujet: 'guimart' },
     { id: 'griffures', ton: 'compatir', dit: '« Ces griffures, sur votre joue… Ça vous fait mal ? »',
-      r: 'Il y porte la main, comme s’il les découvrait. « Ça brûle, la nuit. » Il vide son verre. « Guimart. Il ne voulait pas qu’on le remonte. Il voulait rester en bas. »' },
+      r: 'Il y porte la main, comme s’il les découvrait. « Ça brûle, la nuit. » Il vide son verre. « Un pensionnaire. Il ne voulait pas qu’on le remonte. Il voulait rester en bas. »' },
     { id: 'lui', ton: 'relancer', dit: '« Sept ans dans cette maison… Pourquoi rester ? »', sujet: 'lui', theme: 'Mandrin', suite: [
       { id: 'neuilly', ton: 'relancer', dit: '« Une clinique à Neuilly ? »', r: '« Une maison de santé pour dames qui ont des vapeurs. On sert le thé à quatre heures, et personne ne crie. J’ai écrit trois fois. On m’a pas répondu. »' },
       { id: 'lettre', metier: 'medecin', ton: 'affirmer', dit: '« Je peux vous écrire une recommandation, si vous voulez. »',
@@ -17937,7 +18011,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     L.marque('musee', 'm_makryat', 'fausse', 'Chercher tout ce qu’on a écrit sur Makryat');
     L.marque('musee', 'm_voyage', 'fausse', 'Se documenter sur l’Orient-Express');
     L.idee('musee', { id: 'il_interdits', kind: 'risque', idea: 'Demander les traités d’occultisme de l’Enfer', time: 60,
-      cond: function (api) { var c = api.flag('carteMusee'); return c !== undefined && c !== false && day(api.s.min) >= c; },
+      cond: function (api) { var c = api.flag('carteMusee'); return c !== undefined && c !== false && day(api.s.min) >= c && api.sait('SIMULACRE'); },
       avant: 'Vous demandez au comptoir les ouvrages que le Museum garde sous clé, ceux qu’on appelle l’Enfer. Le préposé hésite, puis vous les apporte, enveloppés de papier gris.',
       jet: { skill: 'SAN', label: 'Santé mentale', loss: ['0', '1d3'], why: 'refermer le livre à temps',
         ok: 'Un traité allemand de 1702, des gravures de sabbat, des recettes de pommade. Beaucoup de vantardise et quelques pages vraiment malsaines. Rien sur Sedefkar que vous ne sachiez déjà.',
@@ -21167,6 +21241,156 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
   };
 })();
 
+/* Les dés : deux dés à dix faces (dizaines et unités) qui roulent sur la table, dessinés à la main dans un canvas,
+   sans moteur 3D. Chaque dé est un trapézoèdre pentagonal ; il tombe, rebondit, ralentit, et s'arrête la face du
+   vrai résultat tournée vers le joueur (le résultat est tiré par le moteur ; les dés ne font que le montrer).
+   Des3D.lancer(canvas, dizaines, unites, { reduit }, fini) ; Des3D.passer() termine l'animation tout de suite. */
+(function (G) {
+  'use strict';
+  // ---------------------------------------------------------------- géométrie
+  var H = 1.08, R = 1, C36 = Math.cos(Math.PI / 5), Y0 = H * (1 - C36) / (1 + C36); // (les faces sont planes)
+  var V = [], F = [];
+  for (var i = 0; i < 10; i++) { var a = i * Math.PI / 5; V.push([R * Math.cos(a), i % 2 ? -Y0 : Y0, R * Math.sin(a)]); }
+  var TOP = [0, H, 0], BOT = [0, -H, 0];
+  for (var k = 0; k < 5; k++) {
+    F.push({ pts: [TOP, V[2 * k], V[(2 * k + 1) % 10], V[(2 * k + 2) % 10]], apex: TOP, tip: V[(2 * k + 1) % 10], val: 2 * k });
+    F.push({ pts: [BOT, V[(2 * k + 1) % 10], V[(2 * k + 2) % 10], V[(2 * k + 3) % 10]], apex: BOT, tip: V[(2 * k + 2) % 10], val: 2 * k + 1 });
+  }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function mul(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function norm(a) { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  F.forEach(function (f) {
+    var c = mul(add(add(f.pts[0], f.pts[1]), add(f.pts[2], f.pts[3])), 0.25);
+    var n = norm(cross(sub(f.pts[1], f.pts[0]), sub(f.pts[3], f.pts[0])));
+    if (dot(n, c) < 0) n = mul(n, -1);                       // la normale vers l'extérieur
+    var up = norm(sub(f.apex, f.tip));                       // le haut du chiffre : vers la pointe du dé
+    up = norm(sub(up, mul(n, dot(up, n))));
+    f.c = add(mul(f.tip, 0.42), mul(f.apex, 0.58)); f.c = add(mul(f.c, 0.62), mul(c, 0.38)); // un peu vers la pointe
+    f.n = n; f.up = up;
+  });
+  // ---------------------------------------------------------------- quaternions
+  function qmul(a, b) { return [a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2], a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1], a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]]; }
+  function qaxe(ax, ang) { var s = Math.sin(ang / 2); ax = norm(ax); return [Math.cos(ang / 2), ax[0] * s, ax[1] * s, ax[2] * s]; }
+  function qrot(q, v) { var p = qmul(qmul(q, [0, v[0], v[1], v[2]]), [q[0], -q[1], -q[2], -q[3]]); return [p[1], p[2], p[3]]; }
+  function qslerp(a, b, t) {
+    var d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    if (d < 0) { b = b.map(function (x) { return -x; }); d = -d; }
+    if (d > 0.9995) { var r = a.map(function (x, i) { return x + (b[i] - x) * t; }), l = Math.sqrt(r.reduce(function (s, x) { return s + x * x; }, 0)); return r.map(function (x) { return x / l; }); }
+    var th = Math.acos(d), s0 = Math.sin((1 - t) * th) / Math.sin(th), s1 = Math.sin(t * th) / Math.sin(th);
+    return a.map(function (x, i) { return x * s0 + b[i] * s1; });
+  }
+  function qmat(m) { // matrice 3×3 (colonnes) → quaternion
+    var t = m[0][0] + m[1][1] + m[2][2], w, x, y, z;
+    if (t > 0) { var s = Math.sqrt(t + 1) * 2; w = s / 4; x = (m[1][2] - m[2][1]) / s; y = (m[2][0] - m[0][2]) / s; z = (m[0][1] - m[1][0]) / s; }
+    else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) { var s1 = Math.sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2; w = (m[1][2] - m[2][1]) / s1; x = s1 / 4; y = (m[1][0] + m[0][1]) / s1; z = (m[2][0] + m[0][2]) / s1; }
+    else if (m[1][1] > m[2][2]) { var s2 = Math.sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2; w = (m[2][0] - m[0][2]) / s2; x = (m[1][0] + m[0][1]) / s2; y = s2 / 4; z = (m[2][1] + m[1][2]) / s2; }
+    else { var s3 = Math.sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2; w = (m[0][1] - m[1][0]) / s3; x = (m[2][0] + m[0][2]) / s3; y = (m[2][1] + m[1][2]) / s3; z = s3 / 4; }
+    return [w, x, y, z];
+  }
+  // la rotation qui tourne la face de valeur v vers le joueur, le chiffre presque droit (penché de « penche » radians)
+  function qFinal(v, penche) {
+    var f = F.filter(function (x) { return x.val === v; })[0];
+    var u0 = norm(cross(f.up, f.n)), v0 = f.up, n0 = f.n;
+    var n1 = [0, 0, 1], v1 = [-Math.sin(penche), Math.cos(penche), 0], u1 = norm(cross(v1, n1));
+    // R = F1 · F0ᵀ ; en colonnes : R e_j = Σ_i F1_i (F0_i)_j
+    var M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], A = [u0, v0, n0], B = [u1, v1, n1];
+    for (var c = 0; c < 3; c++) for (var r = 0; r < 3; r++) { var s = 0; for (var i2 = 0; i2 < 3; i2++) s += B[i2][r] * A[i2][c]; M[c][r] = s; }
+    return qmat(M);
+  }
+  // ---------------------------------------------------------------- dessin
+  var LUM = norm([-0.45, 0.75, 0.65]);
+  function teinte(rgb, k) { return 'rgb(' + rgb.map(function (x) { return Math.max(0, Math.min(255, Math.round(x * k))); }).join(',') + ')'; }
+  function dessinerDe(ctx, d, S) {
+    var faces = F.map(function (f) {
+      var pts = f.pts.map(function (p) { return qrot(d.q, p); }), n = qrot(d.q, f.n);
+      return { f: f, pts: pts, n: n, z: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4 };
+    }).filter(function (o) { return o.n[2] > 0; }).sort(function (a, b) { return a.z - b.z; });
+    var px = function (p) { return [d.x + p[0] * S, d.y - p[1] * S]; };
+    faces.forEach(function (o) {
+      var k = 0.48 + 0.62 * Math.max(0, dot(o.n, LUM)) + 0.12 * o.n[2];
+      ctx.beginPath(); o.pts.forEach(function (p, i) { var q = px(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath();
+      ctx.fillStyle = teinte(d.coul, k); ctx.fill();
+      ctx.lineWidth = Math.max(1, S * 0.035); ctx.strokeStyle = teinte(d.coul, 0.42); ctx.stroke();
+      if (o.n[2] < 0.22) return;
+      // le chiffre, posé sur la face : une transformation affine du plan de la face vers l'écran
+      var c = qrot(d.q, o.f.c), up = qrot(d.q, o.f.up), u = norm(cross(up, o.n)), sc = S / 100, cc = px(c);
+      ctx.save();
+      ctx.setTransform(u[0] * sc * d.dpr, -u[1] * sc * d.dpr, -up[0] * sc * d.dpr, up[1] * sc * d.dpr, cc[0] * d.dpr, cc[1] * d.dpr);
+      ctx.globalAlpha = Math.min(1, (o.n[2] - 0.22) * 3);
+      var txt = d.dizaines ? (o.f.val === 0 ? '00' : o.f.val + '0') : String(o.f.val) + (o.f.val === 6 || o.f.val === 9 ? '.' : '');
+      ctx.font = '700 ' + (d.dizaines ? 34 : 44) + 'px "Bebas Neue", "Oswald", Impact, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = d.encre;
+      ctx.fillText(txt, 0, 2);
+      ctx.restore();
+    });
+  }
+  function dessinerTable(ctx, W, Ht) {
+    var g = ctx.createRadialGradient(W * 0.5, Ht * 0.42, 10, W * 0.5, Ht * 0.5, Math.max(W, Ht) * 0.75);
+    g.addColorStop(0, '#2a211b'); g.addColorStop(0.55, '#16110e'); g.addColorStop(1, '#070505');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, Ht);
+    ctx.globalAlpha = 0.07; ctx.strokeStyle = '#d8c6a8'; ctx.lineWidth = 1;
+    for (var y = 6; y < Ht; y += 9) { ctx.beginPath(); ctx.moveTo(0, y + Math.sin(y) * 2); ctx.bezierCurveTo(W * 0.3, y - 3, W * 0.7, y + 3, W, y + Math.cos(y) * 2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  // ---------------------------------------------------------------- l'animation
+  var anim = null;
+  function lancer(canvas, dizaines, unites, opts, fini) {
+    opts = opts || {};
+    if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
+    var dpr = Math.min(2, G.devicePixelRatio || 1), W = canvas.clientWidth || 300, Ht = canvas.clientHeight || 180;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(Ht * dpr);
+    var ctx = canvas.getContext('2d'), S = Math.min(W, Ht * 1.5) * 0.145, rnd = Math.random;
+    var mk = function (dz, val, cote) {
+      var restX = W * (cote < 0 ? 0.33 : 0.67) + (rnd() - 0.5) * W * 0.08, restY = Ht * 0.56 + (rnd() - 0.5) * Ht * 0.12;
+      return { dizaines: dz, val: val, cote: cote, dpr: dpr,
+        coul: dz ? [233, 223, 200] : [168, 22, 30], encre: dz ? '#1b140f' : '#f3e9d6',
+        x0: cote < 0 ? -S * 2 : W + S * 2, y0: Ht * (0.15 + rnd() * 0.2), restX: restX, restY: restY,
+        q0: qaxe([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], rnd() * 6.28), axe: norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]),
+        tours: 9 + rnd() * 6, rebonds: 2 + Math.floor(rnd() * 2), haut: Ht * (0.28 + rnd() * 0.12),
+        qf: qFinal(val, (rnd() - 0.5) * 0.7), x: 0, y: 0, q: [1, 0, 0, 0] };
+    };
+    var des = [mk(true, dizaines, -1), mk(false, unites, 1)], duree = opts.reduit ? 0 : 1250 + rnd() * 350, t0 = null;
+    function etat(d, t) {
+      var e = 1 - Math.pow(1 - t, 3);
+      d.x = d.x0 + (d.restX - d.x0) * e;
+      var sol = d.y0 + (d.restY - d.y0) * Math.min(1, t * 1.6);
+      var h = d.haut * Math.abs(Math.cos(Math.PI * (d.rebonds + 0.5) * t)) * Math.pow(1 - t, 2);
+      d.y = sol - h; d.sol = sol; d.h = h;
+      var spin = qmul(qaxe(d.axe, d.tours * (1 - Math.pow(1 - t, 2.2))), d.q0);
+      var w = t < 0.55 ? 0 : (t - 0.55) / 0.45; w = w * w * (3 - 2 * w);
+      d.q = qslerp(spin, d.qf, w);
+    }
+    function image(t) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dessinerTable(ctx, W, Ht);
+      des.forEach(function (d) { etat(d, t); });
+      des.forEach(function (d) { // l'ombre : plus petite et plus pâle quand le dé est en l'air
+        var k = 1 - Math.min(1, d.h / (d.haut || 1)) * 0.6;
+        ctx.fillStyle = 'rgba(0,0,0,' + (0.5 * k) + ')';
+        ctx.beginPath(); ctx.ellipse(d.x + S * 0.15, d.sol + S * 0.95, S * 1.05 * k, S * 0.32 * k, 0, 0, Math.PI * 2); ctx.fill();
+      });
+      des.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (d) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); dessinerDe(ctx, d, S * (1 + 0.18 * d.h / (d.haut || 1))); });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    var a = anim = { raf: 0, fin: false };
+    function boucle(ts) {
+      if (a !== anim) return;
+      if (t0 === null) t0 = ts;
+      var t = duree ? Math.min(1, (ts - t0) / duree) : 1;
+      image(t);
+      if (t < 1 && !a.fin) { a.raf = requestAnimationFrame(boucle); return; }
+      image(1); anim = null; if (fini) fini();
+    }
+    a.passer = function () { a.fin = true; };
+    if (duree) a.raf = requestAnimationFrame(boucle); else { image(1); anim = null; if (fini) setTimeout(fini, 0); }
+  }
+  function passer() { if (anim && anim.passer) anim.passer(); }
+  G.Des3D = { lancer: lancer, passer: passer, _faces: F, _qFinal: qFinal, _qrot: qrot };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 /* Interface : rendu du récit, dés, fiches, sauvegarde, ambiance. */
 (function () {
   'use strict';
@@ -21316,7 +21540,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
       // une voix intérieure : une compétence de l'investigateur qui parle d'elle-même (façon Disco Elysium)
       case 'voix': d.innerHTML = '<span class="vx-who">' + esc(e.who) + '</span>' + (e.niveau ? '<span class="vx-niv">[' + esc(e.niveau) + ' : réussite]</span>' : '') + '<span class="vx-x">' + rich(e.x) + '</span>'; break;
       case 'player': d.textContent = e.x; if (e.said) d.classList.add('said'); if (e.mj) { d.classList.add('mj'); d.title = e.chip || ''; } break;
-      case 'npc': d.dataset.who = e.who; d.innerHTML = '<span class="who">' + esc(e.name) + '</span>' + rich(e.x); break;
+      case 'npc': d.dataset.who = e.who; d.innerHTML = (e._cont ? '' : '<span class="who">' + esc(e.name) + '</span>') + rich(e.x); if (e._cont) d.classList.add('cont'); break;
       case 'sys': case 'push': case 'item': d.textContent = e.x; if (e.t === 'item') objetVu({ item: e.x }); break;
       case 'ask': d.textContent = (e.san >= 3 && Math.random() < 0.25) ? 'Qu’avez-vous fait ?' : e.x; break;
       case 'loc': d.textContent = e.name; break;
@@ -21543,10 +21767,56 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     return null;
   }
 
+  // ---------------------------------------------------------------- les longues réponses, morceau par morceau
+  // En conversation, une réplique longue arrive par morceaux de quelques phrases ; « Suite » donne le suivant.
+  var attenteSuite = null; // { e: l'entrée, reste: [morceaux] }
+  function seuilSuite() { return window.innerWidth <= 700 ? 240 : 400; }
+  function decouper(x, max) {
+    var t = String(x), phr = [], cur = '', prof = 0;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i); cur += ch;
+      if (ch === '«') prof++; else if (ch === '»') prof = Math.max(0, prof - 1);
+      if (/[.!?…]/.test(ch)) {
+        var j = i + 1; while (j < t.length && /[.!?…]/.test(t.charAt(j))) { cur += t.charAt(j); j++; }
+        var k = j; while (k < t.length && t.charAt(k) === ' ') k++;
+        if (t.charAt(k) === '»') { cur += t.slice(j, k + 1); prof = Math.max(0, prof - 1); j = k + 1; }
+        if (j >= t.length || t.charAt(j) === ' ') { phr.push({ x: cur.trim(), prof: prof }); cur = ''; i = j - 1; }
+        else i = j - 1;
+      }
+    }
+    if (cur.trim()) phr.push({ x: cur.trim(), prof: prof });
+    var parts = [], buf = '', ouvre = false;
+    phr.forEach(function (p, n) {
+      if (buf && (buf.length + p.x.length > max)) { parts.push({ x: buf, ouvert: ouvre }); buf = ''; }
+      buf += (buf ? ' ' : '') + p.x; ouvre = p.prof > 0;
+    });
+    if (buf) parts.push({ x: buf, ouvert: false });
+    // (coupé au milieu d'une réplique : on referme les guillemets, et on les rouvre au morceau suivant)
+    return parts.map(function (p, n) { var a = parts[n - 1]; return (a && a.ouvert ? '« ' : '') + p.x + (p.ouvert ? ' »' : ''); });
+  }
+  function suite() {
+    if (!attenteSuite) return;
+    var a = attenteSuite, x = a.reste.shift();
+    if (!a.reste.length) attenteSuite = null;
+    queue.unshift({ t: 'npc', who: a.e.who, name: a.e.name, x: x, n: a.e.n, _cont: true, _parts: a.reste.length ? a : null, pt: '' });
+    refresh(); pump();
+  }
+  function viderSuite() { // (une action interrompt : le reste s'affiche d'un coup)
+    if (!attenteSuite) return;
+    var a = attenteSuite; attenteSuite = null;
+    queue.unshift({ t: 'npc', who: a.e.who, name: a.e.name, x: a.reste.join(' '), n: a.e.n, _cont: true, pt: '' });
+  }
   function pump() {
-    if (current) return;
+    if (current || attenteSuite) return;
     var e = queue.shift();
     if (!e) { settle(); return; }
+    if (e.t === 'npc' && !e._cont && !e._coupe && !chargement && document.body.classList.contains('dialogue')) {
+      var plain0 = String(e.x).replace(/<[^>]+>/g, ''), mx = seuilSuite();
+      if (plain0.length > mx * 1.35) {
+        var morceaux = decouper(e.x, mx);
+        if (morceaux.length > 1) { e = Object.assign({}, e, { x: morceaux[0], _coupe: true, _parts: { e: e, reste: morceaux.slice(1) } }); }
+      }
+    }
     if (e.t === 'fx') { doFx(e.fx); pump(); return; }
     if (e.t === 'ui') { openPanel(e.open === 'sheet' ? 'ovSheet' : 'ovNotes'); pump(); return; }
     if (e.t === 'loc') { var L = SC.locations[e.loc]; if (art && !game.state.talk) art.set(L.art || e.loc); sound.blip('door'); }
@@ -21570,15 +21840,16 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     var el = build(e);
     if (!el) { pump(); return; }
     logEl.appendChild(el);
-    if (e.t === 'player' && !chargement) ancre = el;
+    if ((e.t === 'player' || e.t === 'roll') && !chargement) ancre = el; // (après un jet, on lit depuis le résultat)
     // l'image dans le fil : après le nom du lieu, ou juste avant la première réplique de quelqu'un
     var vue = vueDe(e);
     if (vue) { if (e.t === 'npc') logEl.insertBefore(vue, el); else logEl.appendChild(vue); }
     scrollDown();
+    var apres = function () { if (e._parts && e._parts.reste.length) { attenteSuite = e._parts; refresh(); scrollDown(); return; } pump(); };
     if (TYPED[e.t] && !instant && !reduce) {
       current = el;
-      typeIn(el, function () { current = null; pump(); });
-    } else pump();
+      typeIn(el, function () { current = null; apres(); });
+    } else apres();
   }
   function skip() {
     if (!current && !queue.length) return;
@@ -21639,9 +21910,10 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     var dlg = !!(game.enDialogue && game.enDialogue()) && !s.ended;
     // (le mode conversation : sur un petit écran, l'image devient un bandeau et les jauges une ligne)
     if (document.body.classList.contains('dialogue') !== dlg) document.body.classList.toggle('dialogue', dlg);
-    $('form').hidden = dlg;
-    $('repliques').hidden = !dlg || !!s.pending || !!s.pendingPush;
-    if (dlg && !s.pending && !s.pendingPush) repliquesUI();
+    $('form').hidden = dlg || !!attenteSuite;
+    $('repliques').hidden = (!dlg && !attenteSuite) || !!s.pending || !!s.pendingPush;
+    if (attenteSuite) suiteUI();
+    else if (dlg && !s.pending && !s.pendingPush) repliquesUI();
     var input = $('cmd');
     input.placeholder = s.ended ? 'Fin du chapitre' : s.pending ? 'Lancez les dés…' : s.talk ? 'Que dites-vous ?' : 'Que faites-vous ?';
     input.disabled = !!s.ended;
@@ -21651,6 +21923,13 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     $('goDire').className = (enDire ? 'act' : 'ghost') + ' dire'; $('go').className = enDire ? 'ghost' : 'act';
     input.setAttribute('enterkeyhint', 'send');
     actions();
+  }
+  function suiteUI() {
+    var box = $('repliques'); box.innerHTML = ''; box.classList.remove('repliees', 'en-fil');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'rep rep-suite';
+    b.innerHTML = '<span class="rep-dit">Suite ▸</span><span class="rep-tag">' + attenteSuite.reste.length + ' encore</span>';
+    b.addEventListener('click', suite);
+    box.appendChild(b);
   }
   var repRepliees = false;
   function repliquesUI() {
@@ -21665,6 +21944,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     box.classList.toggle('repliees', repRepliees);
     liste.forEach(function (r) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'rep ton-' + r.ton;
+      if (r.titre) b.classList.add('rep-titre');
       b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit"><b class="rep-n">' + (box.querySelectorAll('.rep').length + 1) + '.</b> ' + esc(r.label) + '</span>';
       b.addEventListener('click', function () { repRepliees = false; act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
       box.appendChild(b);
@@ -21718,6 +21998,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
 
   function act(fn) {
     if (busy) return;
+    viderSuite();
     skip();
     ancre = null;
     fn();
@@ -21733,24 +22014,27 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     var c = lastCheck;
     var entry = game.roll();
     if (!entry) { busy = false; render(); return; }
-    var ov = $('ovDice'), dT = $('dT'), dU = $('dU'), res = $('diceRes');
+    var ov = $('ovDice'), res = $('diceRes'), table = $('diceTable');
     $('diceSkill').textContent = (c ? c.skill + ' · il faut ' + needFor(c.target, c.diff) + ' ou moins' : '');
     res.textContent = ''; res.style.color = '';
     ov.hidden = false;
     sound.blip('dice');
-    var spins = reduce ? 0 : 12, k = 0;
-    dT.classList.toggle('spin', !reduce); dU.classList.toggle('spin', !reduce);
-    var iv = setInterval(function () {
-      if (k++ < spins) { dT.textContent = pad(Math.floor(Math.random() * 10) * 10); dU.textContent = String(Math.floor(Math.random() * 10)); return; }
-      clearInterval(iv);
-      dT.classList.remove('spin'); dU.classList.remove('spin');
-      dT.textContent = pad(entry.tens); dU.textContent = String(entry.units);
+    // les deux dés à dix faces roulent sur la table et s'arrêtent sur le vrai résultat (toucher pour passer)
+    var fini = false, fin = function () {
+      if (fini) return; fini = true;
       res.textContent = entry.r + ' · ' + entry.levelName;
       res.style.color = entry.success ? '#7dffb0' : '#ff5c4a';
       sound.blip(entry.success ? 'success' : 'fail');
-      setTimeout(function () { ov.hidden = true; busy = false; render(); }, reduce ? 500 : 950);
-    }, 60);
+      var ferme = function () { desVite = null; ov.hidden = true; busy = false; render(); };
+      var t = setTimeout(ferme, reduce ? 600 : 1100);
+      desVite = function () { clearTimeout(t); ferme(); };
+    };
+    desVite = function () { if (window.Des3D) window.Des3D.passer(); };
+    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce }, fin);
+    else fin();
   }
+  var desVite = null; // toucher la table : les dés s'arrêtent tout de suite, puis la fenêtre se ferme
+  $('ovDice').addEventListener('click', function () { if (desVite) desVite(); });
 
   // ---------------------------------------------------------------- fenêtres
   function openPanel(id) {
@@ -22088,8 +22372,9 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
   document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closePanels); });
   document.querySelectorAll('.overlay').forEach(function (o) { o.addEventListener('click', function (ev) { if (ev.target === o && o.id !== 'ovDice') closePanels(); }); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { if (!$('objet').hidden) fermerObjet(); else closePanels(); } });
-  // au clavier, comme dans Disco Elysium : 1 à 9 choisissent la réplique
+  // au clavier, comme dans Disco Elysium : 1 à 9 choisissent la réplique ; Entrée ou espace donnent la suite
   document.addEventListener('keydown', function (ev) {
+    if (attenteSuite && (ev.key === 'Enter' || ev.key === ' ') && !(ev.target && /INPUT|TEXTAREA|BUTTON/.test(ev.target.tagName))) { ev.preventDefault(); suite(); return; }
     if (!/^[1-9]$/.test(ev.key) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var t = ev.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     var box = $('repliques'); if (!box || box.hidden || box.classList.contains('repliees')) return;
