@@ -466,6 +466,7 @@
       if (!api.item(CLE) || !nuit || api.flag('ch14Vue')) { if (api.item(CLE) && !nuit && !api.flag('ch14Vue')) api.say('Avec un agent dans l’escalier ? Il faudrait revenir quand l’hôtel dort.'); r0(api, p); return; }
       api.flag('ch14Vue', true); api.time(20);
       api.say('Passé minuit, l’agent a disparu et le veilleur ronfle. La clé tourne dans la serrure du 14, sous les scellés que vous décollez du bout de l’ongle.');
+      if (!api.sait('MEURTRES')) api.apprendre('MEURTRES'); // (les scellés, les trois lits, les taches : la chambre raconte ce qui s'y est passé)
       api.say('Trois lits. Sur le plancher, trois taches brunes que le savon n’a pas fait partir, alignées comme les marches d’un escalier. Dans la corbeille que la police a oubliée, un talon de reçu du télégraphe, rédigé en français : « Gare de Lyon, 2 janvier. »');
       if (!api.has('TELEGRAMME')) api.clue('TELEGRAMME');
       api.check('san_ch14');

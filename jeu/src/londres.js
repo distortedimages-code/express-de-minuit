@@ -1699,7 +1699,7 @@
     'fleming/meurtres': ['MEURTRES'], 'fleming/smith': 'libre', 'fleming/aide': 'libre',
     'rigby/incendie': ['INCENDIE'], 'rigby/beddows': ['INCENDIE'], 'rigby/makryat': ['MEURTRES'], 'rigby/cocher': 'libre',
     'chelseaclerk/quoi': { libre: true, apprend: ['MEURTRES'] }, 'chelseaclerk/meurtres': ['MEURTRES'], 'chelseaclerk/femme': ['MEURTRES'], 'chelseaclerk/cle': 'libre',
-    'mustapha/makryat': ['MAKRYAT'], 'mustapha/presse': ['MEURTRES'], 'mustapha/cafe': 'libre', 'mustapha/mosquee': ['MOSQUEE'],
+    'mustapha/makryat': ['MAKRYAT'], 'mustapha/presse': ['MEURTRES'], 'mustapha/cafe': ['MAKRYAT'], 'mustapha/mosquee': ['MOSQUEE'],
     'voisin/vieux': 'libre', 'voisin/photos': ['MEURTRES'], 'voisin/cle': 'libre', 'voisin/client': { libre: true, apprend: ['STOKE'] },
     'atkins/soir': 'libre', 'atkins/lui': 'libre', 'atkins/maquette': 'libre', 'atkins/police': 'libre', 'atkins/payer': 'libre', 'atkins/vane': 'libre',
     'sergent/stanley': 'libre', 'sergent/credit': 'libre',

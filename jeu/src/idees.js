@@ -244,7 +244,7 @@
     L.marque('musee', 'm_makryat', 'fausse', 'Chercher tout ce qu’on a écrit sur Makryat');
     L.marque('musee', 'm_voyage', 'fausse', 'Se documenter sur l’Orient-Express');
     L.idee('musee', { id: 'il_interdits', kind: 'risque', idea: 'Demander les traités d’occultisme de l’Enfer', time: 60,
-      cond: function (api) { var c = api.flag('carteMusee'); return c !== undefined && c !== false && day(api.s.min) >= c; },
+      cond: function (api) { var c = api.flag('carteMusee'); return c !== undefined && c !== false && day(api.s.min) >= c && api.sait('SIMULACRE'); },
       avant: 'Vous demandez au comptoir les ouvrages que le Museum garde sous clé, ceux qu’on appelle l’Enfer. Le préposé hésite, puis vous les apporte, enveloppés de papier gris.',
       jet: { skill: 'SAN', label: 'Santé mentale', loss: ['0', '1d3'], why: 'refermer le livre à temps',
         ok: 'Un traité allemand de 1702, des gravures de sabbat, des recettes de pommade. Beaucoup de vantardise et quelques pages vraiment malsaines. Rien sur Sedefkar que vous ne sachiez déjà.',

@@ -280,6 +280,9 @@ form.line:focus-within { border-color: var(--red); box-shadow: 5px 5px 0 var(--r
 .die.spin { animation: tumble .14s steps(2) infinite; }
 @keyframes tumble { 50% { transform: skewX(-8deg) translate(-3px, 2px); color: var(--red); } }
 .dice-cap { font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.dice-table { width: 100%; height: 190px; display: block; border: 2px solid var(--text); box-shadow: 6px 6px 0 var(--red); background: #0c0908; }
+.dice-legend { display: flex; justify-content: space-around; width: 100%; font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: -4px; }
+.dice-skip { opacity: .6; margin-top: 0; }
 .dice-res { font-family: var(--display); font-size: 24px; letter-spacing: .03em; text-transform: uppercase; min-height: 1.3em; color: var(--red-hi); }
 
 /* écran-titre */
@@ -544,6 +547,12 @@ form.line input { min-width: 0; flex: 1 1 auto; }
 .ton-conflit .rep-tag { color: var(--red); }
 .ton-partir { color: var(--muted); border-style: dashed; }
 .ton-autre { color: var(--muted); border-style: dashed; }
+/* un sujet qui ouvre un fil : son titre, en petites capitales */
+.rep-titre .rep-dit { font-family: var(--mono); font-weight: 500; font-size: .86em; letter-spacing: .06em; text-transform: uppercase; }
+/* « Suite » : la réponse arrive par morceaux */
+.rep-suite { display: flex; justify-content: space-between; align-items: baseline; border-color: var(--text); }
+.rep-suite .rep-dit { font-family: var(--display); font-size: 20px; letter-spacing: .04em; text-transform: uppercase; }
+.e-npc.cont { padding-top: 10px; margin-top: -6px; }
 .ton-rouge { border-color: var(--red); background: rgba(196, 30, 42, .08); }
 .ton-rouge .rep-tag { color: var(--red-hi); }
 .rep-n { font-family: var(--mono); font-weight: 500; font-size: .85em; color: var(--muted); margin-right: 2px; }
@@ -591,6 +600,8 @@ body.dialogue .e-ask:last-child { display: none; }
   body.dialogue .rep-bar .rep-fl { color: var(--text); }
   body.dialogue .repliques.repliees .rep { display: none; }
   body.dialogue .rep { display: block; padding: 7px 10px 8px; font-size: 14.5px; line-height: 1.32; flex: none; }
+  body.dialogue .rep .rep-dit { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  body.dialogue .rep-suite { display: flex; }
   body.dialogue .rep-tag { display: block; font-size: 9.5px; margin-bottom: 1px; }
   body.dialogue .e-npc { padding: 14px 13px 10px; }
 }

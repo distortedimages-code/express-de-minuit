@@ -488,7 +488,7 @@
     { id: 'makryat', garde: true, toujours: true, jet: 'persuasion_mustapha', ton: 'question',
       cond: function (api) { return !api.has('AGE') && api.flag('persMus') !== jour(api); },
       dit: '« Le dossier Makryat, monsieur l’attaché. J’ai besoin de savoir qui il est vraiment. »', redit: '« Le dossier Makryat. Je reviens vous le demander, monsieur l’attaché. »', sujet: 'makryat' },
-    { id: 'cafe', garde: true, jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
+    { id: 'cafe', garde: true, sait: ['MAKRYAT'], jet: 'charme_mustapha', ton: 'charme', cond: function (api) { return !api.flag('charmeMus'); },
       dit: '« Constantinople me manque, vous savez. Le Bosphore, le soir, et ce café qu’on boit debout. »', sujet: 'cafe' },
     { id: 'presse', dit: '« Nos journaux ne vous ménagent pas, cette semaine. »', sujet: 'presse', theme: 'les journaux', suite: [
       { id: 'republique', ton: 'relancer', dit: '« On se bat chez vous, dites-vous ? »',
@@ -755,5 +755,29 @@
         r: '« Je ne sais pas, et je ne le lui ai pas demandé. On ne demande pas pourquoi aux gens qui pleurent dans une église. Ils le savent, ou ils viennent pour l’apprendre. »' }
     ] }
   ];
+
+  // ================================================================ ce que disent les compétences après un jet
+  // (vu : la réussite ; leurre : l'échec, une fausse piste dite du même ton)
+  function voixJet(npcId, id, vu, leurre) {
+    var n = L.npcs[npcId]; if (!n || !n.dialogue) return;
+    (function chercher(liste) { (liste || []).forEach(function (x) {
+      if ((x._loc || x.id) === id && x.comp) { if (vu) x.vu = vu; if (leurre) x.leurre = leurre; }
+      chercher(x.suite); ['ok', 'ko', 'extreme', 'fumble'].forEach(function (k) { if (x[k] && typeof x[k] === 'object') chercher(x[k].suite); });
+    }); })(n.dialogue);
+  }
+  voixJet('smith', 'secret', 'Il en meurt d’envie. Un homme qui veut vraiment garder un secret ne le tapote pas sur son nez.', 'Il n’a rien à dire, en vérité. Tout ce mystère, c’est du théâtre, pour faire salle comble.');
+  voixJet('smith', 'nerveux', 'Ses doigts pianotent sur la nappe, son regard revient sans cesse à la porte. Ce n’est pas du trac : il a peur.', 'Le trac, simplement. Trente ans d’estrade, et toujours ce petit pincement. C’en est presque attendrissant.');
+  voixJet('smith', 'prix', 'Il a pâli en parlant du vendeur. On ne pâlit pas pour une facture.', 'Des achats de vieux garçon, rien de plus : il s’ennuie, il collectionne, il en parle trop.');
+  voixJet('smith', 'passer', 'Il n’a pas dit « croire ». Il a dit « travailler ». Derrière ce mot, il y a des livres, des noms, des objets.', 'Une image de conférencier. Il parle de passer comme on parle de l’au-delà à un enterrement.');
+  voixJet('smith', 'peur', 'Le sourire s’est figé une seconde de trop. Il connaît cet homme, et il en a peur.', 'Un admirateur, sans doute. Smith en a des dizaines, et il les supporte avec la patience d’un vieux lion.');
+  voixJet('beddows', 'souci', 'Il redresse un couvert déjà droit. Un domestique parfait ne trahit jamais rien, sauf quand quelque chose l’a vraiment ébranlé.', 'Un domestique stylé, voilà tout. Ses soucis, ce sont le champagne trop tiède et les invités qui traînent.');
+  voixJet('fleming', 'vendetta', 'Il a souligné deux fois la même ligne de son dossier. Il ne croit pas un mot de ce que dit le Times, et il en souffre.', 'Il y croit, à sa vendetta. Un policier pressé, qui tient une histoire commode et ne la lâchera pas.');
+  voixJet('fleming', 'presser', 'Sa mâchoire s’est crispée. Ce n’est pas vous qui lui faites peur : ce sont ses supérieurs.', 'Un mur. Rien ne l’atteint, ni la menace ni la flatterie. Un vrai policier anglais.');
+  voixJet('chelseaclerk', 'mary', 'Ses épaules se sont relâchées d’un coup. Cet homme n’attendait qu’une chose : que quelqu’un lui demande comment il va.', 'Un homme sec, que rien ne touche. Il a déjà oublié les trois morts du deuxième étage.');
+  voixJet('chelseaclerk', 'fleming', 'Il a blêmi au nom de l’inspecteur. Il a peur de la police, plus que de l’assassin.', 'Il n’a pas cru un mot de votre histoire. Il ne croit jamais personne, c’est son métier.');
+  // les jets lancés par un sujet
+  var J = L.checks || {};
+  if (J.persuasion_mustapha) J.persuasion_mustapha.leurre = 'Il a failli céder : vous l’avez vu hésiter, la main posée sur le dossier. Une autre fois, peut-être.';
+  if (J.psy_alexis) { J.psy_alexis.leurre = 'Un vieil original, un peu fou, enfermé trop longtemps. Rien de plus inquiétant que cela.'; }
 
 })(typeof window !== 'undefined' ? window : globalThis);

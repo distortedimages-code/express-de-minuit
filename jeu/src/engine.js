@@ -2806,6 +2806,9 @@
           r: function () { var v = f.moi.nom || f.moi.metier; v = typeof v === 'function' ? v(api) : v; return (Array.isArray(v) ? v[0] : v) || '…'; }, suite: fil });
         else if (tLui) l.push({ id: '_vous', dit: '« Parlez-moi un peu de vous. »', sujet: tLui.id });
       }
+      if (aSujets && f && typeof f.psy === 'string' && f.psy && !npc.sansPsy && !l.some(function (x) { return x.id === '_observer'; }))
+        l.push({ id: '_observer', comp: 'Psychologie', ton: 'silence', pourquoi: 'lire ce que cache votre interlocuteur', dit: '(L’observer attentivement.)',
+          redit: '(L’observer encore, plus attentivement.)', vu: f.psy, ok: {}, ko: {} });
       if (aSujets && f && f.relances && f.relances.length && !npc.sansRelances) f.relances.forEach(function (q, i) {
         if (!q || !q.q) return;
         l.push({ id: '_attendre' + i, ton: 'silence', dit: '(Ne rien dire, et attendre.)', apres: i ? '_attendre' + (i - 1) : null, r: q.q, exclusif: true, theme: 'sa question',
@@ -2852,9 +2855,7 @@
     // les voix d'un personnage : les siennes, et ce que la Psychologie lit chez lui (fiche.psy), s'il n'en a pas d'autre
     function voixDe(npc) {
       var v = (npc.voix || []).slice(), f = (scene.fiches || {})[npc.id];
-      if (f && typeof f.psy === 'string' && f.psy && !v.some(function (x) { return x && x.comp === 'Psychologie'; }) && !npc.sansPsy)
-        v.push({ id: '_psy', comp: 'Psychologie', seuil: 55, dit: f.psy });
-      return v;
+      return v; // (ce que la fiche dit de lui se gagne maintenant au jet : « (L'observer attentivement.) »)
     }
     var REP_VOUS = [['origine', 'relancer', '« D’où êtes-vous, à l’origine ? »'], ['famille', 'compatir', '« Vous avez de la famille ? »'],
       ['metier', 'relancer', '« Et votre métier, il vous plaît ? »'], ['guerre', 'douter', '« Vous avez fait la guerre ? »'],
@@ -2898,6 +2899,33 @@
     }
     function repRetente(x, R) { var q = R.reessai[x.id]; return !!(x.comp && !x.rouge && R.issue[x.id] === 'ko' && q && (R.session || 0) > q.session && s.min >= q.min); }
     var NIV_VOIX = [[30, 'Facile'], [45, 'Moyen'], [60, 'Exigeant'], [75, 'Difficile'], [90, 'Redoutable'], [999, 'Légendaire']];
+    // ----- les voix après un jet -----
+    // Un jet en conversation fait parler la compétence : réussi, ce qu'elle a vu (vu: '…') ; raté, une fausse piste
+    // (leurre: '…', ou une réserve propre à la compétence). Sans étiquette, dans les deux cas : la voix ne dit pas si
+    // elle a raison. Pour une réplique à jet (vu, leurre sur la réplique) ou un jet de sujet (vu, leurre sur le jet).
+    var LEURRES = {
+      'Psychologie': ['Rien à lire. Le regard ne fuit pas, la voix ne tremble pas. Vous cherchez une faille qui n’existe pas.', 'Tout sonne juste. Une gêne, peut-être, mais c’est votre question qui gêne, pas la réponse.', 'Aucune ruse là-dedans. De la fatigue, de l’ennui, et l’envie que vous partiez. Rien de plus.', 'Un visage ouvert comme un livre. Et le livre est sans intérêt.'],
+      'Charme': ['Presque. Un sourire de plus, et la porte s’ouvrait. La prochaine fois, ce sera la bonne.', 'La glace est rompue, vous le sentez. Il suffira d’y revenir.', 'Ce sourire poli, c’est déjà de la sympathie. Ça se cultive.'],
+      'Baratin': ['Il a mordu, vous le voyez bien. Il fait seulement semblant de ne pas y croire.', 'Presque. Encore un détail, une date, un nom, et c’était fait.', 'Votre histoire tenait debout. C’est le moment qui était mal choisi.'],
+      'Persuasion': ['L’argument a porté. Il lui faut seulement le temps de s’en convaincre lui-même.', 'Presque. Il cherche encore une raison de dire oui.'],
+      'Intimidation': ['La menace a porté : regardez ces épaules. La prochaine fois, ça cédera.', 'Personne ne résiste longtemps à ce ton-là. Encore un effort.'],
+      'Trouver Objet Caché': ['Rien. Un intérieur en ordre, presque maniaque, où chaque chose est à sa place. Quelqu’un de soigneux, voilà tout.', 'Rien d’anormal. Des meubles, des papiers, de la poussière. Une vie banale.', 'Rien qui accroche l’œil. Vous avez déjà tout vu.'],
+      'Écouter': ['Rien que le bruit de la ville, et votre propre cœur.', 'Un craquement : la maison qui travaille. Rien de plus.'],
+      'Médecine': ['Une mauvaise mine, comme tout le monde en janvier. Rien de clinique.', 'Fatigue, mauvais sommeil, trop de café. Le diagnostic de la moitié de l’Europe.'],
+      'Occultisme': ['Des superstitions de grand-mère. Rien qui mérite qu’on s’y arrête.', 'Du folklore, joliment raconté. Rien de plus.'],
+      'Histoire': ['Une vieille histoire sans importance. Vous la rangez dans un coin de votre tête.'],
+      'Évaluation': ['De la camelote bien présentée. Rien qui vaille la peine.', 'Une belle copie, du siècle dernier. Sans mystère.'],
+      'Crédit': ['Votre nom n’a fait aucun effet. Ou alors il cache bien son jeu.', 'Il vous a reconnu. Il fera ce qu’il faut, à sa façon.'],
+      'Bibliothèque': ['Rien dans les fiches. Ce n’est sans doute pas ici qu’il faut chercher.']
+    };
+    function voixJet(skill, res, vu, leurre, cle) {
+      var nom = ({ INT: 'Intuition', POU: 'Volonté', CHANCE: 'Chance', EDU: 'Connaissance', APP: 'Apparence' })[skill] || skill, t;
+      if (res.success) t = val(vu);
+      else if (leurre !== undefined) t = val(leurre);
+      else { var pool = LEURRES[nom]; if (!pool) return; var h = 0; String(cle || nom).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) % 9973; }); t = pool[(h + (s.turn || 0)) % pool.length]; }
+      if (!t || repTrahit(t)) return;
+      log({ t: 'voix', who: nom, x: tokens(String(t)) });
+    }
     function repVoix(npc, liste, R) {
       [].concat(liste || []).forEach(function (v, k) {
         if (!v) return;
@@ -2959,6 +2987,7 @@
       // puis « parlez-moi de vous » et le silence ; à rang égal, l'ordre écrit
       var rang = function (x) {
         if (x.id === '_vous' || /^_attendre/.test(x.id)) return 3;
+        if (x.id === '_observer') return 1;
         if (x.auto || x.comp || x.jet || x.metier || x.ton === 'conflit' || x.ton === 'menacer' || x.important) return 0;
         var tp = x.sujet && (npc.topics || []).filter(function (t) { return t.id === x.sujet; })[0];
         return tp && tp.chip ? 0 : (x.dit && /^\(/.test(String(x.dit)) ? 1 : 2);
@@ -2973,7 +3002,7 @@
       R.plus = false;
       return aut.concat(part);
     }
-    var REP_MAX = 8;
+    var REP_MAX = 6;
     function repChance(x) {
       var v = skillValue(x.comp), d = x.diff === 'difficile' ? Math.floor(v / 2) : x.diff === 'extreme' ? Math.floor(v / 5) : v;
       return Math.max(1, Math.min(99, d));
@@ -2994,7 +3023,9 @@
         else if (!x.metier && !jx) tag.push(TON_NOM[x.ton] || (fil ? 'Répondre' : 'Question'));
         var ton = jx ? 'jet' : x.comp ? (x.rouge ? 'rouge' : x.ton === 'conflit' || x.ton === 'menacer' ? 'conflit' : 'jet') : (x.metier ? 'metier' : (x.ton || (fil ? 'reagir' : 'question')));
         var re = repRevient(npc, x, R);
-        if (re) return { label: tokens(String(repTexteRetour(npc, x, re))), replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil };
+        if (re) { var thr = repArbre(npc).themes[re]; return { label: thr ? '▸ ' + thr.charAt(0).toUpperCase() + thr.slice(1) : tokens(String(repTexteRetour(npc, x, re))), titre: !!thr, replique: x.id, tag: 'Revenir', ton: 'relancer', fil: fil }; }
+        // (dans la liste, un sujet qui ouvre un fil nommé se montre par son titre ; sa phrase se dit quand on le choisit)
+        if (!fil && x.suite && x.theme && !x.comp) return { label: '▸ ' + x.theme.charAt(0).toUpperCase() + x.theme.slice(1), titre: true, replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
         return { label: tokens(String(val(repTexte(x, R)) || '')), replique: x.id, tag: tag.join(' · '), ton: ton, fil: fil };
       });
     }
@@ -3064,7 +3095,9 @@
       if (r.success) delete R.reessai[x.id];
       else if (!x.rouge) R.reessai[x.id] = { session: R.session || 0, min: s.min + (x.reessai || 30) };
       var o = r.success ? (r.level >= 4 && x.extreme ? x.extreme : x.ok) : (r.level === 0 && x.fumble ? x.fumble : x.ko);
-      repSuite(npc, o, R); repFil(npc, x, o, R);
+      repSuite(npc, o, R);
+      if (s.talk === npc.id || !o || !o.fin) voixJet(x.comp, r, x.vu, x.leurre, npc.id + ':' + x.id);
+      repFil(npc, x, o, R);
     }
     function choose(chip) {
       if (s.ended) return;
@@ -3145,7 +3178,10 @@
         res.loss = loss;
       }
       s.tick = 0;
+      var parleA = s.talk;
       chk.resolve(api, res);
+      // (un jet de sujet, en conversation : la compétence parle ; les répliques à jet ont déjà eu la leur)
+      if (parleA && chk.skill !== 'SAN' && !/^rep:/.test(pd.id) && !s.ended) voixJet(chk.skill, res, chk.vu, chk.leurre, pd.id);
       if (!success && chk.push && !pd.pushed && level > 0 && !s.ended) {
         s.pendingPush = { id: pd.id, diff: pd.diff };
         log({ t: 'push', x: chk.push });

@@ -147,7 +147,7 @@
       // une voix intérieure : une compétence de l'investigateur qui parle d'elle-même (façon Disco Elysium)
       case 'voix': d.innerHTML = '<span class="vx-who">' + esc(e.who) + '</span>' + (e.niveau ? '<span class="vx-niv">[' + esc(e.niveau) + ' : réussite]</span>' : '') + '<span class="vx-x">' + rich(e.x) + '</span>'; break;
       case 'player': d.textContent = e.x; if (e.said) d.classList.add('said'); if (e.mj) { d.classList.add('mj'); d.title = e.chip || ''; } break;
-      case 'npc': d.dataset.who = e.who; d.innerHTML = '<span class="who">' + esc(e.name) + '</span>' + rich(e.x); break;
+      case 'npc': d.dataset.who = e.who; d.innerHTML = (e._cont ? '' : '<span class="who">' + esc(e.name) + '</span>') + rich(e.x); if (e._cont) d.classList.add('cont'); break;
       case 'sys': case 'push': case 'item': d.textContent = e.x; if (e.t === 'item') objetVu({ item: e.x }); break;
       case 'ask': d.textContent = (e.san >= 3 && Math.random() < 0.25) ? 'Qu’avez-vous fait ?' : e.x; break;
       case 'loc': d.textContent = e.name; break;
@@ -374,10 +374,56 @@
     return null;
   }
 
+  // ---------------------------------------------------------------- les longues réponses, morceau par morceau
+  // En conversation, une réplique longue arrive par morceaux de quelques phrases ; « Suite » donne le suivant.
+  var attenteSuite = null; // { e: l'entrée, reste: [morceaux] }
+  function seuilSuite() { return window.innerWidth <= 700 ? 240 : 400; }
+  function decouper(x, max) {
+    var t = String(x), phr = [], cur = '', prof = 0;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i); cur += ch;
+      if (ch === '«') prof++; else if (ch === '»') prof = Math.max(0, prof - 1);
+      if (/[.!?…]/.test(ch)) {
+        var j = i + 1; while (j < t.length && /[.!?…]/.test(t.charAt(j))) { cur += t.charAt(j); j++; }
+        var k = j; while (k < t.length && t.charAt(k) === ' ') k++;
+        if (t.charAt(k) === '»') { cur += t.slice(j, k + 1); prof = Math.max(0, prof - 1); j = k + 1; }
+        if (j >= t.length || t.charAt(j) === ' ') { phr.push({ x: cur.trim(), prof: prof }); cur = ''; i = j - 1; }
+        else i = j - 1;
+      }
+    }
+    if (cur.trim()) phr.push({ x: cur.trim(), prof: prof });
+    var parts = [], buf = '', ouvre = false;
+    phr.forEach(function (p, n) {
+      if (buf && (buf.length + p.x.length > max)) { parts.push({ x: buf, ouvert: ouvre }); buf = ''; }
+      buf += (buf ? ' ' : '') + p.x; ouvre = p.prof > 0;
+    });
+    if (buf) parts.push({ x: buf, ouvert: false });
+    // (coupé au milieu d'une réplique : on referme les guillemets, et on les rouvre au morceau suivant)
+    return parts.map(function (p, n) { var a = parts[n - 1]; return (a && a.ouvert ? '« ' : '') + p.x + (p.ouvert ? ' »' : ''); });
+  }
+  function suite() {
+    if (!attenteSuite) return;
+    var a = attenteSuite, x = a.reste.shift();
+    if (!a.reste.length) attenteSuite = null;
+    queue.unshift({ t: 'npc', who: a.e.who, name: a.e.name, x: x, n: a.e.n, _cont: true, _parts: a.reste.length ? a : null, pt: '' });
+    refresh(); pump();
+  }
+  function viderSuite() { // (une action interrompt : le reste s'affiche d'un coup)
+    if (!attenteSuite) return;
+    var a = attenteSuite; attenteSuite = null;
+    queue.unshift({ t: 'npc', who: a.e.who, name: a.e.name, x: a.reste.join(' '), n: a.e.n, _cont: true, pt: '' });
+  }
   function pump() {
-    if (current) return;
+    if (current || attenteSuite) return;
     var e = queue.shift();
     if (!e) { settle(); return; }
+    if (e.t === 'npc' && !e._cont && !e._coupe && !chargement && document.body.classList.contains('dialogue')) {
+      var plain0 = String(e.x).replace(/<[^>]+>/g, ''), mx = seuilSuite();
+      if (plain0.length > mx * 1.35) {
+        var morceaux = decouper(e.x, mx);
+        if (morceaux.length > 1) { e = Object.assign({}, e, { x: morceaux[0], _coupe: true, _parts: { e: e, reste: morceaux.slice(1) } }); }
+      }
+    }
     if (e.t === 'fx') { doFx(e.fx); pump(); return; }
     if (e.t === 'ui') { openPanel(e.open === 'sheet' ? 'ovSheet' : 'ovNotes'); pump(); return; }
     if (e.t === 'loc') { var L = SC.locations[e.loc]; if (art && !game.state.talk) art.set(L.art || e.loc); sound.blip('door'); }
@@ -401,15 +447,16 @@
     var el = build(e);
     if (!el) { pump(); return; }
     logEl.appendChild(el);
-    if (e.t === 'player' && !chargement) ancre = el;
+    if ((e.t === 'player' || e.t === 'roll') && !chargement) ancre = el; // (après un jet, on lit depuis le résultat)
     // l'image dans le fil : après le nom du lieu, ou juste avant la première réplique de quelqu'un
     var vue = vueDe(e);
     if (vue) { if (e.t === 'npc') logEl.insertBefore(vue, el); else logEl.appendChild(vue); }
     scrollDown();
+    var apres = function () { if (e._parts && e._parts.reste.length) { attenteSuite = e._parts; refresh(); scrollDown(); return; } pump(); };
     if (TYPED[e.t] && !instant && !reduce) {
       current = el;
-      typeIn(el, function () { current = null; pump(); });
-    } else pump();
+      typeIn(el, function () { current = null; apres(); });
+    } else apres();
   }
   function skip() {
     if (!current && !queue.length) return;
@@ -470,9 +517,10 @@
     var dlg = !!(game.enDialogue && game.enDialogue()) && !s.ended;
     // (le mode conversation : sur un petit écran, l'image devient un bandeau et les jauges une ligne)
     if (document.body.classList.contains('dialogue') !== dlg) document.body.classList.toggle('dialogue', dlg);
-    $('form').hidden = dlg;
-    $('repliques').hidden = !dlg || !!s.pending || !!s.pendingPush;
-    if (dlg && !s.pending && !s.pendingPush) repliquesUI();
+    $('form').hidden = dlg || !!attenteSuite;
+    $('repliques').hidden = (!dlg && !attenteSuite) || !!s.pending || !!s.pendingPush;
+    if (attenteSuite) suiteUI();
+    else if (dlg && !s.pending && !s.pendingPush) repliquesUI();
     var input = $('cmd');
     input.placeholder = s.ended ? 'Fin du chapitre' : s.pending ? 'Lancez les dés…' : s.talk ? 'Que dites-vous ?' : 'Que faites-vous ?';
     input.disabled = !!s.ended;
@@ -482,6 +530,13 @@
     $('goDire').className = (enDire ? 'act' : 'ghost') + ' dire'; $('go').className = enDire ? 'ghost' : 'act';
     input.setAttribute('enterkeyhint', 'send');
     actions();
+  }
+  function suiteUI() {
+    var box = $('repliques'); box.innerHTML = ''; box.classList.remove('repliees', 'en-fil');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'rep rep-suite';
+    b.innerHTML = '<span class="rep-dit">Suite ▸</span><span class="rep-tag">' + attenteSuite.reste.length + ' encore</span>';
+    b.addEventListener('click', suite);
+    box.appendChild(b);
   }
   var repRepliees = false;
   function repliquesUI() {
@@ -496,6 +551,7 @@
     box.classList.toggle('repliees', repRepliees);
     liste.forEach(function (r) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'rep ton-' + r.ton;
+      if (r.titre) b.classList.add('rep-titre');
       b.innerHTML = '<span class="rep-tag">' + esc(r.tag) + '</span><span class="rep-dit"><b class="rep-n">' + (box.querySelectorAll('.rep').length + 1) + '.</b> ' + esc(r.label) + '</span>';
       b.addEventListener('click', function () { repRepliees = false; act(function () { game.choose({ replique: r.replique, label: r.label }); }); });
       box.appendChild(b);
@@ -549,6 +605,7 @@
 
   function act(fn) {
     if (busy) return;
+    viderSuite();
     skip();
     ancre = null;
     fn();
@@ -564,24 +621,27 @@
     var c = lastCheck;
     var entry = game.roll();
     if (!entry) { busy = false; render(); return; }
-    var ov = $('ovDice'), dT = $('dT'), dU = $('dU'), res = $('diceRes');
+    var ov = $('ovDice'), res = $('diceRes'), table = $('diceTable');
     $('diceSkill').textContent = (c ? c.skill + ' · il faut ' + needFor(c.target, c.diff) + ' ou moins' : '');
     res.textContent = ''; res.style.color = '';
     ov.hidden = false;
     sound.blip('dice');
-    var spins = reduce ? 0 : 12, k = 0;
-    dT.classList.toggle('spin', !reduce); dU.classList.toggle('spin', !reduce);
-    var iv = setInterval(function () {
-      if (k++ < spins) { dT.textContent = pad(Math.floor(Math.random() * 10) * 10); dU.textContent = String(Math.floor(Math.random() * 10)); return; }
-      clearInterval(iv);
-      dT.classList.remove('spin'); dU.classList.remove('spin');
-      dT.textContent = pad(entry.tens); dU.textContent = String(entry.units);
+    // les deux dés à dix faces roulent sur la table et s'arrêtent sur le vrai résultat (toucher pour passer)
+    var fini = false, fin = function () {
+      if (fini) return; fini = true;
       res.textContent = entry.r + ' · ' + entry.levelName;
       res.style.color = entry.success ? '#7dffb0' : '#ff5c4a';
       sound.blip(entry.success ? 'success' : 'fail');
-      setTimeout(function () { ov.hidden = true; busy = false; render(); }, reduce ? 500 : 950);
-    }, 60);
+      var ferme = function () { desVite = null; ov.hidden = true; busy = false; render(); };
+      var t = setTimeout(ferme, reduce ? 600 : 1100);
+      desVite = function () { clearTimeout(t); ferme(); };
+    };
+    desVite = function () { if (window.Des3D) window.Des3D.passer(); };
+    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce }, fin);
+    else fin();
   }
+  var desVite = null; // toucher la table : les dés s'arrêtent tout de suite, puis la fenêtre se ferme
+  $('ovDice').addEventListener('click', function () { if (desVite) desVite(); });
 
   // ---------------------------------------------------------------- fenêtres
   function openPanel(id) {
@@ -919,8 +979,9 @@
   document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closePanels); });
   document.querySelectorAll('.overlay').forEach(function (o) { o.addEventListener('click', function (ev) { if (ev.target === o && o.id !== 'ovDice') closePanels(); }); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { if (!$('objet').hidden) fermerObjet(); else closePanels(); } });
-  // au clavier, comme dans Disco Elysium : 1 à 9 choisissent la réplique
+  // au clavier, comme dans Disco Elysium : 1 à 9 choisissent la réplique ; Entrée ou espace donnent la suite
   document.addEventListener('keydown', function (ev) {
+    if (attenteSuite && (ev.key === 'Enter' || ev.key === ' ') && !(ev.target && /INPUT|TEXTAREA|BUTTON/.test(ev.target.tagName))) { ev.preventDefault(); suite(); return; }
     if (!/^[1-9]$/.test(ev.key) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var t = ev.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     var box = $('repliques'); if (!box || box.hidden || box.classList.contains('repliees')) return;

@@ -106,7 +106,7 @@
     { id: 'parole', garde: true, sujet: 'parole' },
     { id: 'guimart', garde: true, sujet: 'guimart' },
     { id: 'griffures', ton: 'compatir', dit: '« Ces griffures, sur votre joue… Ça vous fait mal ? »',
-      r: 'Il y porte la main, comme s’il les découvrait. « Ça brûle, la nuit. » Il vide son verre. « Guimart. Il ne voulait pas qu’on le remonte. Il voulait rester en bas. »' },
+      r: 'Il y porte la main, comme s’il les découvrait. « Ça brûle, la nuit. » Il vide son verre. « Un pensionnaire. Il ne voulait pas qu’on le remonte. Il voulait rester en bas. »' },
     { id: 'lui', ton: 'relancer', dit: '« Sept ans dans cette maison… Pourquoi rester ? »', sujet: 'lui', theme: 'Mandrin', suite: [
       { id: 'neuilly', ton: 'relancer', dit: '« Une clinique à Neuilly ? »', r: '« Une maison de santé pour dames qui ont des vapeurs. On sert le thé à quatre heures, et personne ne crie. J’ai écrit trois fois. On m’a pas répondu. »' },
       { id: 'lettre', metier: 'medecin', ton: 'affirmer', dit: '« Je peux vous écrire une recommandation, si vous voulez. »',
