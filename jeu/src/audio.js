@@ -33,7 +33,10 @@
     wagon1: 'abysse', wagon2: 'abysse', retour: 'appel', cave: 'dissolve', charenton: 'house', quais: ['eau', 'deep'],
     // Poissy : la campagne d'hiver attend son propre son ; les caves et la voiture-salon ont le leur
     po_gare: 'attente', po_ville: 'attente', po_auberge: 'attente', po_mairie: 'bourdon', po_eglise: 'gothique',
-    po_lorien: 'house', po_jardin: 'house', po_caves: 'cave', po_salle: 'cave', p_lyon: 'train', oe_compartiment: 'dissolve', oe_salon: 'salon' };
+    po_lorien: 'house', po_jardin: 'house', po_caves: 'cave', po_salle: 'cave', p_lyon: 'train', oe_compartiment: 'dissolve', oe_salon: 'salon',
+    // Milan : la Scala a la musique de la voiture-salon, la filature de Greco celle des caves
+    mi_gare: 'train', mi_galleria: 'attente', mi_hotel: 'attente', mi_duomo: 'gothique', mi_toits: 'gothique', mi_scala: 'statique', mi_coulisses: 'statique', mi_atelier: 'statique', mi_plateau: 'statique',
+    mi_salle: 'salon', mi_loge: 'salon', mi_brera: 'bourdon', mi_questura: 'bourdon', mi_greco: 'attente', mi_filature: 'cave', tr_venise: 'dissolve' };
   function tirer(l) { return Array.isArray(l) ? l[Math.floor(Math.random() * l.length)] : l; }
   // un lieu qui a sa musique la garde ; ailleurs, la musique suit la raison : la brume, puis le chant des profondeurs
   // quand l'investigateur devient fragile, puis l'abîme quand il est au bord du gouffre

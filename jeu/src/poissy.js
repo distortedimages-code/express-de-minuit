@@ -893,7 +893,7 @@
       (f.lettre ? 'Rue Saint-Étienne, un certain Edgar Wellington possède un rouleau. ' : '') + 'Le chapitre 3, Lausanne, vous attend.' };
   };
   // ce que le chapitre laisse au suivant
-  P.memoire = ['fin', 'fugitif', 'arrestations', 'brasPris', 'corpsDeclares', 'lorienAmis', 'gueris', 'lettre', 'ariaEntendue', 'billetsScala', 'brume', 'fievre', 'cri'];
+  P.memoire = ['fin', 'fugitif', 'arrestations', 'brasPris', 'corpsDeclares', 'lorienAmis', 'gueris', 'lettre', 'ariaEntendue', 'billetsScala', 'brume', 'fievre', 'cri', 'chambresMilan', 'caterinaVue'];
 
   // ================================================================ les notes, les rumeurs, l'humeur
   // ---------------------------------------------------------------- Réfléchir (le jet d'Idée) : une piste concrète, selon où l'on en est

@@ -6,9 +6,9 @@
 // node test/registre.js [--carte] : --carte écrit en plus la carte des savoirs (savoirs.md).
 'use strict';
 global.window = global; global.RPG_ABSENTS = []; global.RPG_PROCES = [];
-for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
+for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'milan', 'milan_pnj', 'milan_scala', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'dialogues_milan', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
 const STD = /^(poli|aurevoir|toimeme|etat|insulte|embrasser|danser|chanter|manger|meta|heure|psy|flatter|baratin|menacer|persuader|argent|boisson|merci|bonjour)$/;
-const CH = { prologue: global.SCENE, londres: CHAPTERS.londres, paris: CHAPTERS.paris, lausanne: CHAPTERS.lausanne };
+const CH = { prologue: global.SCENE, londres: CHAPTERS.londres, paris: CHAPTERS.paris, lausanne: CHAPTERS.lausanne, milan: CHAPTERS.milan };
 let fautes = 0; const carte = [];
 for (const [nom, scene] of Object.entries(CH)) {
   if (!scene) continue;

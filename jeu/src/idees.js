@@ -475,14 +475,45 @@
       txt: 'Vous remontez les cent soixante marches, le cœur battant, et vous allez droit au tombeau. Les poignets du chevalier sont nus, comme avant. Bien sûr. Vous restez pourtant un long moment à attendre qu’ils bougent.', san: '1' });
   }
 
+  // ----- Milan : les fausses pistes, les tentations, ce qu'un esprit troublé propose
+  var Mi = moteur('milan');
+  if (Mi) {
+    var villeM = function (api) { return /^mi_(gare|galleria|hotel|duomo|scala|brera|questura)$/.test(api.s.loc); };
+    Mi.idee('mi_gare', { id: 'im_chantier', kind: 'fausse', idea: 'Visiter le chantier de la nouvelle gare', time: 40,
+      txt: 'Vous vous glissez par une palissade dans le chantier de la nouvelle gare. Des colonnes sans toit, des escaliers qui montent vers le ciel, des chevaux de pierre géants qui attendent leur socle. Un gardien vous chasse, sans conviction. Vous n’avez rien appris, sinon que les temples inachevés ressemblent beaucoup aux ruines.' });
+    Mi.idee('mi_galleria', { id: 'im_taureau', kind: 'fausse', idea: 'Tourner sur le taureau de la mosaïque, pour la chance', time: 5,
+      txt: 'Vous posez le talon sur le petit taureau, là où des milliers de talons ont creusé la pierre, et vous faites un tour complet. Une vendeuse de violettes applaudit. Vous ne vous sentez pas plus chanceux{e}. Vous vous sentez observé{e}.' });
+    Mi.idee('mi_galleria', { id: 'im_corbeille', kind: 'risque', idea: 'Questionner les vendeurs de journaux sur la Cavollaro', time: 30,
+      cond: function (api) { return api.sait('DISPARUE') && !api.flag('vendeurs'); },
+      jet: { skill: 'Baratin', why: 'faire parler des gens qui vendent des nouvelles',
+        ok: { txt: 'Un gamin en casquette, pour deux sous, vous jure avoir vu la signora la nuit de sa disparition, sous la coupole, avec un vieux monsieur qui portait un lézard. « Elle chantait pour lui, signore. Rien que pour lui. Et puis ils sont partis en voiture. » Il en raconte sans doute autant à tous les clients. Pas tout à fait autant, peut-être.', suite: function (api) { api.flag('vendeurs', true); api.flag('cameleonVu', true); } },
+        ko: { txt: 'Chacun a sa version : un prince russe, un ténor jaloux, un couvent, le lac de Côme, les anarchistes. Le plus vieux finit par vous vendre trois journaux que vous aviez déjà.', cout: 0.02 } } });
+    Mi.idee('mi_hotel', { id: 'im_piano', kind: 'fausse', idea: 'Jouer du Verdi au piano du salon', time: 30,
+      txt: 'Le piano du salon est désaccordé d’un quart de ton. Vous jouez ce que vous savez de Verdi, c’est-à-dire peu, et un vieux monsieur à monocle vous applaudit avec une politesse désolée. Pendant une demi-heure, vous n’avez pensé à rien.' });
+    Mi.idee('mi_duomo', { id: 'im_cierge', kind: 'fausse', idea: 'Allumer un cierge pour Caterina', time: 10, cout: 0.01,
+      cond: function (api) { return api.sait('DISPARUE'); },
+      txt: 'Vous allumez un cierge devant une Vierge noire de fumée. La flamme tremble, se couche, se redresse. Une vieille femme à côté de vous murmure que les cierges qui se couchent, c’est que la personne est encore de ce monde. Ou qu’il y a un courant d’air.' });
+    Mi.idee('mi_questura', { id: 'im_milice', kind: 'risque', idea: 'Demander aux chemises noires du couloir s’ils ont vu la Cavollaro', time: 20,
+      cond: function (api) { return api.sait('DISPARUE'); },
+      jet: { skill: 'Charme', why: 'qu’ils vous répondent sans vous prendre pour un espion',
+        ok: 'Ils rient, ils plastronnent, ils vous offrent une cigarette. L’un d’eux a fait la queue au poulailler pour l’entendre, l’an dernier. Il dit qu’on l’a enlevée, et que si on retrouve le coupable, il lui fera boire un litre d’huile de ricin. Il a l’air de le souhaiter très fort. Ils ne savent rien.',
+        ko: { txt: 'Le plus grand vous demande vos papiers, les lit à l’envers, vous les rend. « Les étrangers qui posent des questions, signore, finissent par en recevoir. » Ses camarades rient. Le planton regarde ailleurs.' } } });
+    Mi.idee('*', { id: 'im_canal', kind: 'folie', idea: 'Suivre un canal jusqu’à ce que la ville se taise', time: 90, cond: villeM,
+      jet: { skill: 'SAN', label: 'Santé mentale', loss: ['0', '1d2'], why: 'revenir avant la nuit',
+        ok: 'Le Naviglio, ses péniches de sable, ses lavandières qui battent le linge sur des planches. L’eau est verte, lente, et ne dit rien. Vous rentrez transi{e}.',
+        ko: 'Vous suivez l’eau verte jusqu’aux faubourgs, et l’eau vous suit, sous les ponts, sous les lavoirs. Dans chaque reflet, un visage qui n’est pas le vôtre essaie de prendre votre place. Vous rentrez en évitant les flaques.' } });
+    Mi.idee('*', { id: 'im_barthelemy', kind: 'folie', idea: 'Retourner voir saint Barthélemy, au Duomo', time: 40, cond: villeM,
+      txt: 'Vous retournez au Duomo, droit vers le transept, et vous restez longtemps devant l’écorché qui porte sa peau sur l’épaule. Ses yeux de marbre sont tournés vers vous. Ils ne l’étaient pas, la première fois. Bien sûr qu’ils l’étaient.', san: '1' });
+  }
+
   // =================================================================
   //  EN CONVERSATION : banalités et maladresses
   // =================================================================
-  var FEM = { veuve: 1, atkins: 1, pike: 1, vane: 1, brevin: 1, rogniat: 1, arnoult: 1, veronique: 1, quitterie: 1, caterina: 1, chappuis: 1 };
+  var FEM = { veuve: 1, atkins: 1, pike: 1, vane: 1, brevin: 1, rogniat: 1, arnoult: 1, veronique: 1, quitterie: 1, caterina: 1, chappuis: 1, ornella: 1, valli: 1, maria: 1, fausse: 1 };
   // une enfant : pas de menaces ni d'insultes à lui souffler
   var ENFANTS = /^(quitterie)$/;
   var MUETS = /^(morts|ravel|brule|stanley|alexis|prince)$/;
-  var POLICE = /^(fleming|rigby|planton|sergent|agentsj|rochat)$/;
+  var POLICE = /^(fleming|rigby|planton|sergent|agentsj|rochat|rinaldi)$/;
   var BANAL = {
     prologue: [
       { label: 'Parler du temps qu’il fait', say: 'Quel temps de chien, cette nuit.', cult: 'brouillard' },
@@ -505,6 +536,14 @@
       { label: 'Parler de l’Italie', say: 'On dit qu’en Italie, les chemises noires font la loi.', cult: 'mussolini' },
       { label: 'Parler de la vie chère', say: 'Tout est si cher, en Suisse.', cult: 'argent' },
       { label: 'Parler du spiritisme', say: 'Vous croyez aux esprits, vous ?', cult: 'spiritisme' }
+    ],
+    milan: [
+      { label: 'Parler du brouillard', say: 'Quel brouillard, on ne voit pas le Duomo d’ici.', cult: 'brouillard' },
+      { label: 'Parler de Mussolini', say: 'Et Mussolini, qu’est-ce que vous en pensez ?', cult: 'gouvernement' },
+      { label: 'Parler de Milan', say: 'Milan est une ville impressionnante.', cult: 'paris' },
+      { label: 'Parler de Verdi', say: 'Vous aimez Verdi ?', cult: 'musique' },
+      { label: 'Parler de la guerre', say: 'Vous avez fait la guerre, vous aussi ?', cult: 'guerre' },
+      { label: 'Parler de la vie chère', say: 'La lire ne vaut plus rien, n’est-ce pas ?', cult: 'argent' }
     ],
     paris: [
       { label: 'Parler de la pluie', say: 'Quel temps, il pleut depuis des jours.', cult: 'brouillard' },

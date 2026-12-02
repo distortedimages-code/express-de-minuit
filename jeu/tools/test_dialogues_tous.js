@@ -5,7 +5,7 @@
 'use strict';
 global.window = global; global.RPG_ABSENTS = []; global.RPG_PROCES = [];
 const path = require('path'), DIR = path.join(__dirname, '..', 'src');
-for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'objets', 'idees', 'folie']) {
+for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'milan', 'milan_pnj', 'milan_scala', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'dialogues_milan', 'objets', 'idees', 'folie']) {
   try { require(path.join(DIR, f + '.js')); } catch (e) { if (!/Cannot find module/.test(e.message)) throw e; }
 }
 let seed = 17; const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -15,6 +15,8 @@ for (const ch of Object.keys(CHAPTERS)) {
   // où l'on rencontre chacun : les gestes « parler à … » des lieux
   const ou = {};
   Object.keys(C.locations || {}).forEach(l => (C.locations[l].actions || []).forEach(a => { if (a.talkTo) (ou[a.talkTo] = ou[a.talkTo] || []).push({ l, a }); }));
+  // (ceux qu'on emmène avec soi : un geste commun à tout le chapitre, essayé au point de départ)
+  (C.globalActions || []).forEach(a => { if (a.talkTo && !ou[a.talkTo] && C.start) (ou[a.talkTo] = []).push({ l: C.start.loc, a }); });
   for (const q of Object.keys(C.npcs || {})) {
     if (!ou[q]) continue;
     let parlé = 0, dits = 0;

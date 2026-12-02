@@ -312,7 +312,7 @@
         resolve: function (api, r) { api.say(r.success ? 'Votre main. C’est votre main. Elle vous fait mal, et vous la gardez sous la table.' : 'Vous ne pouvez pas détacher les yeux de votre main : la peau de vieillard, les ongles jaunes. Elle n’est plus à vous. Elle est à lui, maintenant.'); } }
     },
 
-    ending: { title: 'Fin du chapitre 3 : Lausanne', text: 'Milan, treize heures passées. Le chapitre 4 arrive bientôt.' }
+    ending: { title: 'Fin du chapitre 3 : Lausanne', text: 'Milan, treize heures passées. Le chapitre 4 vous attend.' }
   };
 
   // ================================================================ la journée de la boutique
@@ -1374,7 +1374,7 @@
     var pa = passe(api), f = (pa && pa.drapeaux) || {}, a = function (id) { return !!pa && (pa.indices || []).indexOf(id) >= 0; };
     if (pa && typeof pa.min === 'number') { api.s.min = Math.floor(pa.min / D) * D + 6 * 60 + 45; api.s.tick = 0; }
     api.flag('j0', day(api.s.min));
-    ['fugitif', 'billetsScala', 'brasPris', 'lettre', 'gueris', 'lorienAmis', 'ariaEntendue', 'brume'].forEach(function (k) { if (f[k]) api.flag(k, f[k]); });
+    ['fugitif', 'billetsScala', 'brasPris', 'lettre', 'gueris', 'lorienAmis', 'ariaEntendue', 'brume', 'chambresMilan', 'caterinaVue'].forEach(function (k) { if (f[k]) api.flag(k, f[k]); });
     api.title('L’Express de minuit', 'Lausanne · Nocturne');
     api.say(dateLongue(api.s.min) + ', six heures quarante-cinq. Le Simplon-Orient-Express s’arrête à Lausanne le temps de vous laisser descendre, puis repart dans un tourbillon de vapeur, et vous voilà sur un quai, dans un brouillard si épais qu’on ne voit pas la locomotive s’éloigner. On l’entend seulement, longtemps.');
     api.say('Votre billet, retenu à Londres par Smith, prévoyait cette halte : une journée à Lausanne, une chambre à l’hôtel des Alpes, et le train du lendemain matin pour Milan. Smith ne vous a jamais dit pourquoi.');
@@ -1567,7 +1567,7 @@
   });
 
   // ================================================================ ce que le chapitre laisse au suivant
-  P.memoire = ['fin', 'fugitif', 'arrestations', 'rouleau', 'fauxDonne', 'vraiDonne', 'procesGagne', 'procesPerdu', 'edgarSauve', 'sauveW', 'deposition', 'ducVu', 'billetsScala', 'brasPris', 'lettre', 'lu', 'chaise', 'gueris', 'lorienAmis', 'ariaEntendue'];
+  P.memoire = ['fin', 'fugitif', 'arrestations', 'rouleau', 'fauxDonne', 'vraiDonne', 'procesGagne', 'procesPerdu', 'edgarSauve', 'sauveW', 'deposition', 'ducVu', 'billetsScala', 'brasPris', 'lettre', 'lu', 'chaise', 'gueris', 'lorienAmis', 'ariaEntendue', 'chambresMilan', 'caterinaVue'];
   P.endingFor = function (s) {
     var f = s.flags || {};
     if (f.fin === 'prison') return { title: 'Fin : les prisons du Valais', text: 'On vous a descendu{e} du train dans la neige, menottes aux poignets. Le témoignage de M. von Wurtheim, la parole d’un duc, deux cadavres rue Saint-Étienne : il faudra des semaines à la justice suisse pour comprendre que vous n’y êtes pour rien. Le Simplon-Orient ne vous attendra pas.' };
@@ -1579,7 +1579,7 @@
     if (f.edgarSauve) t += 'Edgar et William Wellington sont vivants, quelque part entre Lausanne et le Hampshire. ';
     else if (f.sauveW) t += 'William Wellington est vivant. Edgar, lui, s’est effacé dans un compartiment du Simplon. ';
     if (f.chaise) t += 'Au wagon-restaurant, le maître d’hôtel compte toujours ses chaises. ';
-    return { title: 'Fin du chapitre 3 : Lausanne', text: t + 'Le chapitre 4, Milan, arrive bientôt.' };
+    return { title: 'Fin du chapitre 3 : Lausanne', text: t + 'Le chapitre 4 vous attend : Milan.' };
   };
 
   P._h = { at: at, day: day, hour: hour, jour: jour, nuit: nuit, j0: j0, tAt: tAt, connu: connu, apprendre: apprendre, enVille: enVille, reve: reve, train: train, passe: passe, dateLongue: dateLongue, ou: ou, crime: crime,

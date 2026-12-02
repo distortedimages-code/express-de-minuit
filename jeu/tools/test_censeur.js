@@ -8,7 +8,7 @@
 'use strict';
 global.window = global; global.RPG_ABSENTS = []; global.RPG_PROCES = []; global.RPG_SUJETS = [];
 // les mêmes pièces, dans le même ordre que le jeu (build.py)
-for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
+for (const f of ['engine', 'scene', 'londres', 'londres_circuits', 'londres_combat', 'mots', 'dico', 'mj', 'humeur', 'parole', 'fiches', 'jets', 'londres_seance', 'londres_impro', 'londres_objets', 'dialogues_londres', 'paris', 'poissy', 'lausanne', 'lausanne_reve', 'milan', 'milan_pnj', 'milan_scala', 'dialogues_paris', 'dialogues_lausanne', 'dialogues_prologue', 'dialogues_milan', 'objets', 'idees', 'folie']) require('../src/' + f + '.js');
 const C = require('./censeur_lib.js'), fs0 = require('fs');
 const args = process.argv.slice(2), seul = args.find(a => !a.startsWith('--') && !/^\d+$/.test(a));
 const NB = +(args[args.indexOf('--parties') + 1] || 0) || 40, souple = args.includes('--souple');
@@ -33,7 +33,8 @@ const CHAPITRES = {
   prologue: { scene: () => global.SCENE, mots: mots('fuzz.js'), pc: () => undefined },
   londres: { scene: () => CHAPTERS.londres, mots: mots('fuzzl.js'), pc: (i) => JSON.parse(JSON.stringify(CHAPTERS.londres.pregens[i % 3])) },
   paris: { scene: () => CHAPTERS.paris, mots: mots('fuzzp.js', 'test_fuzz_paris.js').concat(mots('fuzzpo.js', 'test_fuzz_poissy.js')), pc: (i) => JSON.parse(JSON.stringify(CHAPTERS.paris.pregens[i % 3])) },
-  lausanne: { scene: () => CHAPTERS.lausanne, mots: mots('fuzzla.js', 'test_fuzz_lausanne.js'), pc: (i) => { const pc = JSON.parse(JSON.stringify(CHAPTERS.lausanne.pregens[i % 3])); pc.passe = { paris: { titre: 'Paris', fin: 'ok', min: 10 * J + 400, indices: ['LETTRE'], drapeaux: { lettre: true } } }; pc.inv = ['Le Bras gauche du Simulacre']; return pc; } }
+  lausanne: { scene: () => CHAPTERS.lausanne, mots: mots('fuzzla.js', 'test_fuzz_lausanne.js'), pc: (i) => { const pc = JSON.parse(JSON.stringify(CHAPTERS.lausanne.pregens[i % 3])); pc.passe = { paris: { titre: 'Paris', fin: 'ok', min: 10 * J + 400, indices: ['LETTRE'], drapeaux: { lettre: true } } }; pc.inv = ['Le Bras gauche du Simulacre']; return pc; } },
+  milan: { scene: () => CHAPTERS.milan, mots: mots('fuzzmi.js', 'test_fuzz_milan.js'), pc: (i) => { const pc = JSON.parse(JSON.stringify(CHAPTERS.milan.pregens[i % 3])); const am = i % 2 === 0; pc.passe = { paris: { titre: 'Paris', fin: 'ok', min: 10 * J + 400, indices: am ? ['LETTRE', 'CATERINA', 'BRAS'] : ['BRAS'], drapeaux: am ? { billetsScala: true, ariaEntendue: true, chambresMilan: true } : {} }, lausanne: { titre: 'Lausanne', fin: 'ok', min: 11 * J + 13 * 60 + 5, indices: [], drapeaux: am ? { billetsScala: true } : {} } }; pc.inv = am ? ['Le Bras gauche du Simulacre', 'Deux places pour Aïda, à la Scala'] : ['Le Bras gauche du Simulacre']; pc.simulacre = ['bras_gauche']; return pc; } }
 };
 
 let seed = 11; const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -119,7 +120,7 @@ function scripts(nom) {
 // les parcours complets (test/parcours_*.js) : chaque partie qu'ils créent passe sous le censeur
 function parcours(nom) {
   // (dans le dépôt, les tests s'appellent test_parcours_*.js)
-  const f = ({ paris: ['parcours_paris.js', 'test_parcours_paris.js'], lausanne: ['parcours_lausanne.js', 'test_parcours_lausanne.js'] }[nom] || []).find(x => fs0.existsSync(__dirname + '/' + x)); if (!f) return;
+  const f = ({ paris: ['parcours_paris.js', 'test_parcours_paris.js'], lausanne: ['parcours_lausanne.js', 'test_parcours_lausanne.js'], milan: ['parcours_milan.js', 'test_parcours_milan.js'] }[nom] || []).find(x => fs0.existsSync(__dirname + '/' + x)); if (!f) return;
   const cg = RPG.createGame, ex = process.exit, log = console.log;
   RPG.createGame = function () { const g = cg.apply(this, arguments); C.surveiller(g, f); return g; };
   process.exit = () => { throw new Error('__fin__'); }; console.log = () => {};

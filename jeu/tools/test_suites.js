@@ -2,10 +2,10 @@
 // on joue le sujet puis chaque suite par ses mots ; la réponse doit venir de la table, sans plantage.
 // Le rapport compte aussi les sujets sans suites, chapitre par chapitre (ce qu'il reste à écrire).
 global.window = global; global.RPG_ABSENTS = []; global.RPG_TABLE = [];
-for (const f of ['engine','scene','londres','londres_circuits','londres_combat','parole','fiches','jets','londres_seance','londres_impro','londres_objets','paris','poissy','lausanne','lausanne_reve','idees','folie']) require('../src/' + f + '.js');
+for (const f of ['engine','scene','londres','londres_circuits','londres_combat','parole','fiches','jets','londres_seance','londres_impro','londres_objets','paris','poissy','lausanne','lausanne_reve','milan','milan_pnj','milan_scala','idees','folie']) require('../src/' + f + '.js');
 // ce test vérifie les suites, pas le registre : la partie sait déjà tout
 const omni = (g, sc) => { g.api.apprendre(Object.keys(sc.savoirs || {})); Object.keys(sc.clues || {}).forEach(c => g.api.apprendre(c)); return g; };
-const CH = { prologue: window.SCENE, londres: CHAPTERS.londres, paris: CHAPTERS.paris, lausanne: CHAPTERS.lausanne };
+const CH = { prologue: window.SCENE, londres: CHAPTERS.londres, paris: CHAPTERS.paris, lausanne: CHAPTERS.lausanne, milan: CHAPTERS.milan };
 let ko = 0, n = 0; const couverture = {};
 for (const [ch, sc] of Object.entries(CH)) {
   couverture[ch] = { avec: 0, sans: 0 };
