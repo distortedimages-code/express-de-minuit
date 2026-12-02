@@ -20739,6 +20739,16 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     else if (kind === 'key') { tone(1200 + Math.random() * 200, 0, 0.015, 'square', 0.008); }
     else if (kind === 'door') { tone(110, 0, 0.3, 'triangle', 0.08); tone(82, 0.08, 0.4, 'triangle', 0.06); }
   };
+  // le choc d'un dé (sur la table, contre un bord, contre l'autre dé) : un clac bref, plus fort quand ça cogne fort
+  Sound.prototype.choc = function (force) {
+    if (!this.on || !this.ctx) return;
+    var ctx = this.ctx, t = ctx.currentTime, n = Math.floor(ctx.sampleRate * 0.05);
+    if (!this._clac || this._clac.length !== n) { this._clac = ctx.createBuffer(1, n, ctx.sampleRate); var d = this._clac.getChannelData(0); for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 6); }
+    var src = ctx.createBufferSource(); src.buffer = this._clac; src.playbackRate.value = 0.8 + Math.random() * 0.5;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800 + Math.random() * 1600; bp.Q.value = 2.5;
+    var g = ctx.createGain(); g.gain.value = 0.04 + 0.22 * Math.max(0, Math.min(1, force));
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t);
+  };
   G.Sound = Sound;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -21335,60 +21345,142 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     for (var y = 6; y < Ht; y += 9) { ctx.beginPath(); ctx.moveTo(0, y + Math.sin(y) * 2); ctx.bezierCurveTo(W * 0.3, y - 3, W * 0.7, y + 3, W, y + Math.cos(y) * 2); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
-  // ---------------------------------------------------------------- l'animation
+  // ---------------------------------------------------------------- le lancer : une petite physique
+  // Les dés sont lancés depuis la gauche, vite ; ils volent en tournant, retombent, rebondissent, glissent, roulent,
+  // se cognent l'un contre l'autre et contre les bords, puis s'arrêtent. Pour la physique, chaque dé est une boule
+  // (sa rotation suit son roulement) ; tout le lancer est calculé d'avance, puis rejoué. Pour qu'il s'arrête sur le
+  // vrai résultat, on tourne le dé dans sa main avant de lancer (une rotation fixe, invisible) : celle qui fait que
+  // sa position finale montre la bonne face. Le mouvement reste exactement le même.
+  function qnorm(q) { var l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) || 1; return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; }
+  function qconj(q) { return [q[0], -q[1], -q[2], -q[3]]; }
+  function simuler(W, Ht, r, rnd) {
+    var G0 = 2900, DT = 1 / 300, haut = r * 1.25, bas = Ht - r * 1.2, gauche = r * 1.05, droite = W - r * 1.05;
+    var des = [0, 1].map(function (i) {
+      var ang = (rnd() - 0.5) * 0.5, v = 980 + rnd() * 260;
+      return { X: -r * (1.2 + i * 1.6), Y: Ht * (i ? 0.72 : 0.5) + (rnd() - 0.5) * Ht * 0.08, Z: 30 + rnd() * 30,
+        vx: v * Math.cos(ang), vy: v * Math.sin(ang) + (i ? -60 : 60), vz: 120 + rnd() * 220,
+        w: mul(norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), 20 + rnd() * 14), q: qaxe([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], rnd() * 6.3),
+        repos: false, entre: false, tRepos: 0, axeR: [1, 0, 0], ampR: 0 };
+    });
+    var images = [], chocs = [], t = 0, pas = 0;
+    function choc(force) { if (force > 0.04) chocs.push({ t: t, f: Math.min(1, force) }); }
+    function secoue(d, k) { d.w = add(d.w, mul(norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), k)); }
+    while (t < 4) {
+      des.forEach(function (d) {
+        if (d.repos) return;
+        d.vz -= G0 * DT; d.X += d.vx * DT; d.Y += d.vy * DT; d.Z += d.vz * DT;
+        // la rotation (vitesse angulaire dans le repère du monde)
+        var wq = [0, d.w[0], d.w[1], d.w[2]], dq = qmul(wq, d.q);
+        d.q = qnorm([d.q[0] + 0.5 * dq[0] * DT, d.q[1] + 0.5 * dq[1] * DT, d.q[2] + 0.5 * dq[2] * DT, d.q[3] + 0.5 * dq[3] * DT]);
+        var rouler = [d.vy / r, d.vx / r, 0]; // (rouler sans glisser sur la table)
+        if (d.Z <= 0) {
+          d.Z = 0;
+          if (d.vz < -70) { // un rebond : il perd de sa hauteur, frotte, et la table le fait basculer
+            var imp = -d.vz; choc(imp / 900);
+            d.vz = imp * (0.32 + rnd() * 0.1); d.vx *= 0.84; d.vy *= 0.84;
+            d.w = add(mul(d.w, 0.45), mul(rouler, 0.55)); secoue(d, imp * 0.012);
+          } else { // posé : il roule, et ralentit
+            d.vz = 0;
+            var sp = Math.sqrt(d.vx * d.vx + d.vy * d.vy), dec = 640 * DT;
+            if (sp <= dec || sp < 16) { // il s'arrête… en basculant sur une face : il oscille encore un peu, puis se pose
+              d.axeR = norm(sp > 0.01 ? [d.vy, d.vx, 0] : [1, 0, 0]); d.ampR = 0.16 + Math.min(0.2, Math.sqrt(d.w[0] * d.w[0] + d.w[1] * d.w[1] + d.w[2] * d.w[2]) * 0.02);
+              d.vx = d.vy = 0; d.w = [0, 0, 0]; d.repos = true; d.tRepos = t; choc(0.08);
+            }
+            else { d.vx *= (sp - dec) / sp; d.vy *= (sp - dec) / sp; d.w = add(mul(d.w, 0.9), mul(rouler, 0.1)); }
+          }
+        }
+        // les bords de la table (on n'en tient compte qu'une fois le dé entré)
+        if (!d.entre && d.X > gauche) d.entre = true;
+        if (d.entre) {
+          if (d.X < gauche && d.vx < 0) { choc(-d.vx / 1400); d.X = gauche; d.vx = -d.vx * 0.5; secoue(d, 6); }
+          if (d.X > droite && d.vx > 0) { choc(d.vx / 1400); d.X = droite; d.vx = -d.vx * 0.5; secoue(d, 6); }
+          if (d.Y < haut && d.vy < 0) { choc(-d.vy / 1400); d.Y = haut; d.vy = -d.vy * 0.5; secoue(d, 6); }
+          if (d.Y > bas && d.vy > 0) { choc(d.vy / 1400); d.Y = bas; d.vy = -d.vy * 0.5; secoue(d, 6); }
+        }
+      });
+      // les dés se cognent
+      var A = des[0], B = des[1], dx = A.X - B.X, dy = A.Y - B.Y, dz = A.Z - B.Z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < 2 * r && dist > 0.01) {
+        var n = [dx / dist, dy / dist, dz / dist], rec = (2 * r - dist) / 2;
+        A.X += n[0] * rec; A.Y += n[1] * rec; A.Z = Math.max(0, A.Z + n[2] * rec); B.X -= n[0] * rec; B.Y -= n[1] * rec; B.Z = Math.max(0, B.Z - n[2] * rec);
+        var vr = (A.vx - B.vx) * n[0] + (A.vy - B.vy) * n[1] + (A.vz - B.vz) * n[2];
+        if (vr < 0) {
+          var j = -(1 + 0.55) * vr / 2;
+          A.vx += j * n[0]; A.vy += j * n[1]; A.vz += j * n[2]; B.vx -= j * n[0]; B.vy -= j * n[1]; B.vz -= j * n[2];
+          secoue(A, -vr * 0.02); secoue(B, -vr * 0.02); A.repos = B.repos = false; choc(-vr / 700);
+        }
+      }
+      t += DT; pas++;
+      var bascule = function (d) { if (!d.repos) return 0; var u = t - d.tRepos; return d.ampR * Math.exp(-u * 9) * Math.cos(u * 2 * Math.PI * 5.5); };
+      if (pas % 5 === 0) images.push(des.map(function (d) { return { X: d.X, Y: d.Y, Z: d.Z, q: d.q.slice(), axe: d.axeR, b: bascule(d) }; })); // 60 images par seconde
+      if (des[0].repos && des[1].repos && t - Math.max(des[0].tRepos, des[1].tRepos) > 0.45) break;
+    }
+    images.push(des.map(function (d) { return { X: d.X, Y: d.Y, Z: d.Z, q: d.q.slice(), axe: d.axeR, b: 0 }; }));
+    return { images: images, chocs: chocs, duree: t };
+  }
+  // (on essaie quelques lancers, et l'on garde un de ceux qui finissent bien en vue : vers le milieu, les dés séparés)
+  function choisir(W, Ht, r, rnd) {
+    var best = null, bs = 1e9;
+    for (var i = 0; i < 7; i++) {
+      var sm = simuler(W, Ht, r, rnd), f = sm.images[sm.images.length - 1];
+      var sc = f.reduce(function (a, p) { return a + Math.abs(p.X - W / 2) / W + Math.abs(p.Y - Ht * 0.52) / Ht; }, 0);
+      var sep = Math.hypot(f[0].X - f[1].X, f[0].Y - f[1].Y); if (sep < r * 2.4) sc += 0.6; if (sep > W * 0.6) sc += 0.3;
+      sc += rnd() * 0.25; // (sans toujours finir au même endroit)
+      if (sc < bs) { bs = sc; best = sm; }
+    }
+    return best;
+  }
   var anim = null;
   function lancer(canvas, dizaines, unites, opts, fini) {
     opts = opts || {};
     if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
     var dpr = Math.min(2, G.devicePixelRatio || 1), W = canvas.clientWidth || 300, Ht = canvas.clientHeight || 180;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(Ht * dpr);
-    var ctx = canvas.getContext('2d'), S = Math.min(W, Ht * 1.5) * 0.145, rnd = Math.random;
-    var mk = function (dz, val, cote) {
-      var restX = W * (cote < 0 ? 0.33 : 0.67) + (rnd() - 0.5) * W * 0.08, restY = Ht * 0.56 + (rnd() - 0.5) * Ht * 0.12;
-      return { dizaines: dz, val: val, cote: cote, dpr: dpr,
-        coul: dz ? [233, 223, 200] : [168, 22, 30], encre: dz ? '#1b140f' : '#f3e9d6',
-        x0: cote < 0 ? -S * 2 : W + S * 2, y0: Ht * (0.15 + rnd() * 0.2), restX: restX, restY: restY,
-        q0: qaxe([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], rnd() * 6.28), axe: norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]),
-        tours: 9 + rnd() * 6, rebonds: 2 + Math.floor(rnd() * 2), haut: Ht * (0.28 + rnd() * 0.12),
-        qf: qFinal(val, (rnd() - 0.5) * 0.7), x: 0, y: 0, q: [1, 0, 0, 0] };
-    };
-    var des = [mk(true, dizaines, -1), mk(false, unites, 1)], duree = opts.reduit ? 0 : 1250 + rnd() * 350, t0 = null;
-    function etat(d, t) {
-      var e = 1 - Math.pow(1 - t, 3);
-      d.x = d.x0 + (d.restX - d.x0) * e;
-      var sol = d.y0 + (d.restY - d.y0) * Math.min(1, t * 1.6);
-      var h = d.haut * Math.abs(Math.cos(Math.PI * (d.rebonds + 0.5) * t)) * Math.pow(1 - t, 2);
-      d.y = sol - h; d.sol = sol; d.h = h;
-      var spin = qmul(qaxe(d.axe, d.tours * (1 - Math.pow(1 - t, 2.2))), d.q0);
-      var w = t < 0.55 ? 0 : (t - 0.55) / 0.45; w = w * w * (3 - 2 * w);
-      d.q = qslerp(spin, d.qf, w);
-    }
-    function image(t) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var ctx = canvas.getContext('2d'), S = Math.min(W, Ht * 1.5) * 0.13, rnd = Math.random;
+    var sim = choisir(W, Ht, S, rnd), fin = sim.images[sim.images.length - 1];
+    var des = [true, false].map(function (dz, i) {
+      var val = dz ? dizaines : unites;
+      // la rotation « dans la main » : celle qui fait finir le dé sur la bonne face, le chiffre presque droit
+      var off = qmul(qconj(fin[i].q), qFinal(val, (rnd() - 0.5) * 0.8));
+      return { dizaines: dz, dpr: dpr, off: off, coul: dz ? [233, 223, 200] : [168, 22, 30], encre: dz ? '#1b140f' : '#f3e9d6', x: 0, y: 0, q: [1, 0, 0, 0] };
+    });
+    var secousse = 0; // (un choc fort fait trembler la table, un instant)
+    function image(k) {
+      var im = sim.images[Math.min(sim.images.length - 1, k)];
+      var sx = secousse ? (rnd() - 0.5) * secousse : 0, sy = secousse ? (rnd() - 0.5) * secousse : 0; secousse *= 0.72; if (secousse < 0.2) secousse = 0;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#070505'; ctx.fillRect(0, 0, W, Ht);
+      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
       dessinerTable(ctx, W, Ht);
-      des.forEach(function (d) { etat(d, t); });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      des.forEach(function (d, i) { var p = im[i]; d.x = p.X + sx; d.y = p.Y - p.Z * 0.45 + sy; d.sol = p.Y + sy; d.h = p.Z; d.q = qmul(p.q, d.off); if (p.b) d.q = qmul(qaxe(p.axe, p.b), d.q); });
       des.forEach(function (d) { // l'ombre : plus petite et plus pâle quand le dé est en l'air
-        var k = 1 - Math.min(1, d.h / (d.haut || 1)) * 0.6;
-        ctx.fillStyle = 'rgba(0,0,0,' + (0.5 * k) + ')';
-        ctx.beginPath(); ctx.ellipse(d.x + S * 0.15, d.sol + S * 0.95, S * 1.05 * k, S * 0.32 * k, 0, 0, Math.PI * 2); ctx.fill();
+        var k2 = 1 - Math.min(1, d.h / (Ht * 0.5)) * 0.65;
+        ctx.fillStyle = 'rgba(0,0,0,' + (0.55 * k2) + ')';
+        ctx.beginPath(); ctx.ellipse(d.x + S * 0.12, d.sol + S * 0.86, S * 1.05 * k2, S * 0.34 * k2, 0, 0, Math.PI * 2); ctx.fill();
       });
-      des.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (d) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); dessinerDe(ctx, d, S * (1 + 0.18 * d.h / (d.haut || 1))); });
+      des.slice().sort(function (a, b) { return a.h - b.h || a.y - b.y; }).forEach(function (d) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); dessinerDe(ctx, d, S * (1 + d.h / (Ht * 1.4))); });
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    var a = anim = { raf: 0, fin: false };
+    var a = anim = { raf: 0, fin: false }, t0 = null, nChoc = 0, last = sim.images.length - 1;
     function boucle(ts) {
       if (a !== anim) return;
       if (t0 === null) t0 = ts;
-      var t = duree ? Math.min(1, (ts - t0) / duree) : 1;
-      image(t);
-      if (t < 1 && !a.fin) { a.raf = requestAnimationFrame(boucle); return; }
-      image(1); anim = null; if (fini) fini();
+      var t = (ts - t0) / 1000, k = Math.floor(t * 60);
+      while (nChoc < sim.chocs.length && sim.chocs[nChoc].t <= t) {
+        var fc = sim.chocs[nChoc].f;
+        if (!a.fin) { if (opts.choc) opts.choc(fc); if (fc > 0.45) { secousse = Math.max(secousse, fc * 3.2); try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} } }
+        nChoc++;
+      }
+      if (a.fin) k = last;
+      image(k);
+      if (k < last) { a.raf = requestAnimationFrame(boucle); return; }
+      anim = null; if (fini) fini();
     }
     a.passer = function () { a.fin = true; };
-    if (duree) a.raf = requestAnimationFrame(boucle); else { image(1); anim = null; if (fini) setTimeout(fini, 0); }
+    if (!opts.reduit) a.raf = requestAnimationFrame(boucle); else { image(last); anim = null; if (fini) setTimeout(fini, 0); }
   }
   function passer() { if (anim && anim.passer) anim.passer(); }
-  G.Des3D = { lancer: lancer, passer: passer, _faces: F, _qFinal: qFinal, _qrot: qrot };
+  G.Des3D = { lancer: lancer, passer: passer, _faces: F, _qFinal: qFinal, _qrot: qrot, _simuler: simuler, _choisir: choisir, _qmul: qmul, _qconj: qconj };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* Interface : rendu du récit, dés, fiches, sauvegarde, ambiance. */
@@ -22018,7 +22110,6 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
     $('diceSkill').textContent = (c ? c.skill + ' · il faut ' + needFor(c.target, c.diff) + ' ou moins' : '');
     res.textContent = ''; res.style.color = '';
     ov.hidden = false;
-    sound.blip('dice');
     // les deux dés à dix faces roulent sur la table et s'arrêtent sur le vrai résultat (toucher pour passer)
     var fini = false, fin = function () {
       if (fini) return; fini = true;
@@ -22030,7 +22121,7 @@ L._h = { sansNouvelles: sansNouvelles, depart: depart, PLACES: PLACES, pourquoi:
       desVite = function () { clearTimeout(t); ferme(); };
     };
     desVite = function () { if (window.Des3D) window.Des3D.passer(); };
-    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce }, fin);
+    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce, choc: function (f) { if (sound.choc) sound.choc(f); } }, fin);
     else fin();
   }
   var desVite = null; // toucher la table : les dés s'arrêtent tout de suite, puis la fenêtre se ferme
