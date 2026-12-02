@@ -625,7 +625,6 @@
     $('diceSkill').textContent = (c ? c.skill + ' · il faut ' + needFor(c.target, c.diff) + ' ou moins' : '');
     res.textContent = ''; res.style.color = '';
     ov.hidden = false;
-    sound.blip('dice');
     // les deux dés à dix faces roulent sur la table et s'arrêtent sur le vrai résultat (toucher pour passer)
     var fini = false, fin = function () {
       if (fini) return; fini = true;
@@ -637,7 +636,7 @@
       desVite = function () { clearTimeout(t); ferme(); };
     };
     desVite = function () { if (window.Des3D) window.Des3D.passer(); };
-    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce }, fin);
+    if (window.Des3D && table) window.Des3D.lancer(table, Math.floor(entry.tens / 10), entry.units, { reduit: reduce, choc: function (f) { if (sound.choc) sound.choc(f); } }, fin);
     else fin();
   }
   var desVite = null; // toucher la table : les dés s'arrêtent tout de suite, puis la fenêtre se ferme

@@ -280,5 +280,15 @@
     else if (kind === 'key') { tone(1200 + Math.random() * 200, 0, 0.015, 'square', 0.008); }
     else if (kind === 'door') { tone(110, 0, 0.3, 'triangle', 0.08); tone(82, 0.08, 0.4, 'triangle', 0.06); }
   };
+  // le choc d'un dé (sur la table, contre un bord, contre l'autre dé) : un clac bref, plus fort quand ça cogne fort
+  Sound.prototype.choc = function (force) {
+    if (!this.on || !this.ctx) return;
+    var ctx = this.ctx, t = ctx.currentTime, n = Math.floor(ctx.sampleRate * 0.05);
+    if (!this._clac || this._clac.length !== n) { this._clac = ctx.createBuffer(1, n, ctx.sampleRate); var d = this._clac.getChannelData(0); for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 6); }
+    var src = ctx.createBufferSource(); src.buffer = this._clac; src.playbackRate.value = 0.8 + Math.random() * 0.5;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800 + Math.random() * 1600; bp.Q.value = 2.5;
+    var g = ctx.createGain(); g.gain.value = 0.04 + 0.22 * Math.max(0, Math.min(1, force));
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t);
+  };
   G.Sound = Sound;
 })(typeof window !== 'undefined' ? window : globalThis);
