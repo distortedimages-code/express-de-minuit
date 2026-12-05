@@ -1508,6 +1508,175 @@
         "portraits/49_duc",
         "portraits/47_edgar"
       ]
+    },
+    {
+      "image": "portraits/54_tonio",
+      "prompt": "prompts/portraits/54_tonio.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/55_ottone",
+      "prompt": "prompts/portraits/55_ottone.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/56_marco",
+      "prompt": "prompts/portraits/56_marco.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/57_rischonti",
+      "prompt": "prompts/portraits/57_rischonti.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/58_ornella",
+      "prompt": "prompts/portraits/58_ornella.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/59_bassi",
+      "prompt": "prompts/portraits/59_bassi.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/60_faccia",
+      "prompt": "prompts/portraits/60_faccia.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/61_benito",
+      "prompt": "prompts/portraits/61_benito.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/62_caterina_vieillie",
+      "prompt": "prompts/portraits/62_caterina_vieillie.txt",
+      "references": [
+        "portraits/43_caterina"
+      ]
+    },
+    {
+      "image": "portraits/63_rinaldi",
+      "prompt": "prompts/portraits/63_rinaldi.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/64_valli",
+      "prompt": "prompts/portraits/64_valli.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/65_sacristain",
+      "prompt": "prompts/portraits/65_sacristain.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/66_maria",
+      "prompt": "prompts/portraits/66_maria.txt",
+      "references": []
+    },
+    {
+      "image": "portraits/67_fausse_caterina",
+      "prompt": "prompts/portraits/67_fausse_caterina.txt",
+      "references": [
+        "portraits/43_caterina"
+      ]
+    },
+    {
+      "image": "milan/01_gare-centrale_chantier",
+      "prompt": "prompts/milan/01_gare-centrale_chantier.txt",
+      "references": []
+    },
+    {
+      "image": "milan/02_galleria_jour",
+      "prompt": "prompts/milan/02_galleria_jour.txt",
+      "references": []
+    },
+    {
+      "image": "milan/03_galleria_minuit",
+      "prompt": "prompts/milan/03_galleria_minuit.txt",
+      "references": []
+    },
+    {
+      "image": "milan/04_hotel-de-l-octogone",
+      "prompt": "prompts/milan/04_hotel-de-l-octogone.txt",
+      "references": []
+    },
+    {
+      "image": "milan/05_duomo_nef",
+      "prompt": "prompts/milan/05_duomo_nef.txt",
+      "references": []
+    },
+    {
+      "image": "milan/06_toits-du-duomo",
+      "prompt": "prompts/milan/06_toits-du-duomo.txt",
+      "references": [
+        "portraits/60_faccia"
+      ]
+    },
+    {
+      "image": "milan/07_scala_entree-des-artistes",
+      "prompt": "prompts/milan/07_scala_entree-des-artistes.txt",
+      "references": [
+        "portraits/56_marco"
+      ]
+    },
+    {
+      "image": "milan/08_coulisses_decors",
+      "prompt": "prompts/milan/08_coulisses_decors.txt",
+      "references": []
+    },
+    {
+      "image": "milan/09_atelier-des-costumes",
+      "prompt": "prompts/milan/09_atelier-des-costumes.txt",
+      "references": []
+    },
+    {
+      "image": "milan/10_scala_salle",
+      "prompt": "prompts/milan/10_scala_salle.txt",
+      "references": []
+    },
+    {
+      "image": "milan/11_loge-du-commendatore",
+      "prompt": "prompts/milan/11_loge-du-commendatore.txt",
+      "references": [
+        "portraits/62_caterina_vieillie"
+      ]
+    },
+    {
+      "image": "milan/12_brera_bibliotheque",
+      "prompt": "prompts/milan/12_brera_bibliotheque.txt",
+      "references": [
+        "portraits/64_valli"
+      ]
+    },
+    {
+      "image": "milan/13_filature-de-greco",
+      "prompt": "prompts/milan/13_filature-de-greco.txt",
+      "references": []
+    },
+    {
+      "image": "milan/14_salle-des-patrons",
+      "prompt": "prompts/milan/14_salle-des-patrons.txt",
+      "references": []
+    },
+    {
+      "image": "milan/15_quai_depart",
+      "prompt": "prompts/milan/15_quai_depart.txt",
+      "references": [
+        "portraits/66_maria"
+      ]
+    },
+    {
+      "image": "milan/16_compartiment_venise",
+      "prompt": "prompts/milan/16_compartiment_venise.txt",
+      "references": []
+    },
+    {
+      "image": "situations/04_questure-de-milan",
+      "prompt": "prompts/situations/04_questure-de-milan.txt",
+      "references": []
     }
   ],
   "version": 2
