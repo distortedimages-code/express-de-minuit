@@ -369,7 +369,9 @@
     patron: '35_patron', hollis: '36_hollis',
     gerant: '27_blain', gaudry: '28_gaudry', remi: '29_remi', brevin: '30_brevin', rogniat: '31_rogniat', leroux: '32_leroux', mandrin: '33_mandrin',
     // Poissy et le Simplon-Orient (pas de portrait de l'enfant)
-    fauvel: '38_fauvel', thibierge: '39_thibierge', arnoult: '40_arnoult', lorien: '41_lorien', veronique: '42_veronique', caterina: '43_caterina', bertin: '44_bertin', pruvost: '45_pruvost' };
+    fauvel: '38_fauvel', thibierge: '39_thibierge', arnoult: '40_arnoult', lorien: '41_lorien', veronique: '42_veronique', caterina: '43_caterina', bertin: '44_bertin', pruvost: '45_pruvost',
+    // Lausanne
+    jeanclaude: '46_jeanclaude', edgar: '47_edgar', william: '48_william', duc: '49_duc', max: '50_max', guet: '51_guet', chappuis: '52_chappuis', rochat: '53_rochat' };
   Object.keys(PTF).forEach(function (id) { [].concat(PTF[id]).forEach(function (f) { A.PHOTO_LIST.push('portraits/' + f); }); });
   P.photoKeyP = function (id, st) {
     var f = PTF[id]; if (!f) return null;
