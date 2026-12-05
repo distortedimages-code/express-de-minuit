@@ -729,7 +729,7 @@
   if (L.jets) P.jets = Object.assign({}, L.jets, { lieux: {}, idee: function (api) { var c = CONSEILS_M.filter(function (k) { try { return k.cond(api); } catch (e) { return false; } })[0]; return c ? { x: c.x } : null; } });
   P._conseils = CONSEILS_M;
 
-  // ================================================================ les images (en attendant celles de Milan)
+  // ================================================================ les images (REPLI : l'image voisine, si celle de Milan manque)
   var REPLI = {
     'milan/01_gare-centrale_chantier': 'paris/01_gare-du-nord', 'milan/02_galleria_jour': 'londres/25_gare-victoria', 'milan/03_galleria_minuit': 'londres/26_brouillard_trajet',
     'milan/04_hotel-de-l-octogone': 'paris/02_hotel-du-cygne_chambre_jour', 'milan/05_duomo_nef': 'londres/29_eglise-st-george', 'milan/06_toits-du-duomo': 'poissy/02_grand-rue_eglise',
@@ -746,7 +746,9 @@
   }
   P._repliPhotos = REPLI; P._ou = ou;
   G.PHOTO_SCENES = Object.assign(G.PHOTO_SCENES || {}, {
-    mi_gare: ou('milan/01_gare-centrale_chantier'),
+    // le quai du départ, sous la neige, quand Maria y attend (le jour du train retardé, l'après-midi)
+    mi_gare: ou(function (st) { var fl = st.flags || {}, m = st.min || 0, j = typeof fl.j0 === 'number' ? Math.floor(m / D) - fl.j0 : 0;
+      return fl.mariaVue || (j >= 3 && m % D >= 12 * 60) ? 'milan/15_quai_depart' : 'milan/01_gare-centrale_chantier'; }),
     mi_galleria: ou(function (st) { var h = Math.floor(((st.min || 0) % D) / 60); return h >= 23 || h < 6 ? 'milan/03_galleria_minuit' : 'milan/02_galleria_jour'; }),
     mi_hotel: ou('milan/04_hotel-de-l-octogone'),
     mi_duomo: ou('milan/05_duomo_nef'), mi_toits: ou('milan/06_toits-du-duomo'),

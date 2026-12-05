@@ -371,10 +371,15 @@
     // Poissy et le Simplon-Orient (pas de portrait de l'enfant)
     fauvel: '38_fauvel', thibierge: '39_thibierge', arnoult: '40_arnoult', lorien: '41_lorien', veronique: '42_veronique', caterina: '43_caterina', bertin: '44_bertin', pruvost: '45_pruvost',
     // Lausanne
-    jeanclaude: '46_jeanclaude', edgar: '47_edgar', william: '48_william', duc: '49_duc', max: '50_max', guet: '51_guet', chappuis: '52_chappuis', rochat: '53_rochat' };
+    jeanclaude: '46_jeanclaude', edgar: '47_edgar', william: '48_william', duc: '49_duc', max: '50_max', guet: '51_guet', chappuis: '52_chappuis', rochat: '53_rochat',
+    // Milan (Caterina y est vieillie tant qu'elle n'est pas rendue à elle-même : voir photoKeyP)
+    tonio: '54_tonio', ottone: '55_ottone', marco: '56_marco', rischonti: '57_rischonti', ornella: '58_ornella', bassi: '59_bassi', faccia: '60_faccia',
+    benito: '61_benito', rinaldi: '63_rinaldi', valli: '64_valli', sacristain: '65_sacristain', maria: '66_maria', fausse: '67_fausse_caterina' };
   Object.keys(PTF).forEach(function (id) { [].concat(PTF[id]).forEach(function (f) { A.PHOTO_LIST.push('portraits/' + f); }); });
+  A.PHOTO_LIST.push('portraits/62_caterina_vieillie');
   P.photoKeyP = function (id, st) {
     var f = PTF[id]; if (!f) return null;
+    if (id === 'caterina' && st.chapter === 'milan' && !(st.flags && st.flags.caterinaRendue)) return 'portraits/62_caterina_vieillie';
     return 'portraits/' + (Array.isArray(f) ? f[st.loc === 'cheapside' ? 1 : 0] : f);
   };
   P.ph_portrait = function (g, t, st) {
